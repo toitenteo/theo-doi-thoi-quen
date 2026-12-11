@@ -1,3 +1,4 @@
+```html
 <!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -168,6 +169,8 @@
             <div class="w-44 max-w-full h-2 bg-slate-700 rounded-full overflow-hidden mt-1.5">
               <div id="today-progress-bar" class="h-full bg-emerald-400 rounded-full transition-all duration-300" style="width: 0%"></div>
             </div>
+            <!-- Dòng tóm tắt nhanh số việc To-Do hoàn thành trong ngày đang chọn (không trộn vào % thói quen) -->
+            <p id="today-todo-summary" class="text-[11px] text-slate-300 pt-1">Việc cần làm: 0/0</p>
           </div>
           <div class="text-right shrink-0">
             <div class="inline-flex items-center gap-1 rounded-xl bg-white/10 px-3 py-1.5 text-xs font-semibold text-amber-300">
@@ -189,6 +192,45 @@
 
         <!-- Danh sách thói quen cần check-in -->
         <div id="today-habit-list" class="space-y-2.5"></div>
+
+        <!-- Khối Việc cần làm (To-Do) gắn với ngày đang chọn trong Tab Hôm nay -->
+        <div id="today-todo-section" class="pt-3 border-t border-slate-100 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <i data-lucide="list-todo" class="w-4 h-4 text-slate-700"></i>
+              <h2 class="text-sm font-bold text-slate-900">Việc cần làm</h2>
+              <span id="today-todo-badge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">0</span>
+            </div>
+            <button id="btn-today-open-todos-tab" type="button" class="text-xs font-semibold text-sky-600 hover:text-sky-700">
+              Xem tất cả →
+            </button>
+          </div>
+
+          <!-- Cảnh báo việc quá hạn (chỉ hiện khi đang xem đúng ngày hôm nay và có việc ngày cũ chưa xong) -->
+          <div id="today-overdue-banner" class="hidden rounded-2xl bg-amber-50 border border-amber-200 px-3 py-2.5 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0 text-xs text-amber-900">
+              <i data-lucide="clock-alert" class="w-4 h-4 text-amber-600 shrink-0"></i>
+              <span id="today-overdue-text" class="truncate font-medium">Bạn có 0 việc quá hạn</span>
+            </div>
+            <button id="btn-today-rollover" type="button" class="shrink-0 px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-semibold transition active:scale-95">
+              Dời sang hôm nay
+            </button>
+          </div>
+
+          <!-- Ô nhập nhanh 1 chạm (Quick Add) cho ngày đang chọn -->
+          <form id="today-todo-quick-form" class="flex items-center gap-1.5">
+            <input id="today-todo-quick-input" type="text" placeholder="Thêm nhanh việc cần làm ngày này..." class="flex-1 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900" />
+            <button type="submit" title="Thêm nhanh" class="h-9 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shrink-0 transition active:scale-95">
+              Thêm
+            </button>
+            <button id="btn-today-todo-detail" type="button" title="Thêm chi tiết (ưu tiên, nhãn, việc con)" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center shrink-0 transition active:scale-95">
+              <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+            </button>
+          </form>
+
+          <!-- Danh sách việc cần làm trong ngày đang chọn -->
+          <div id="today-todo-list" class="space-y-2"></div>
+        </div>
       </section>
 
       <!-- =========================================================
@@ -294,6 +336,15 @@
             <span id="cal-selected-date-pct" class="text-xs font-bold text-emerald-600">0%</span>
           </div>
           <div id="cal-day-habits" class="space-y-2"></div>
+
+          <!-- Khối chỉ xem các việc To-Do có hạn hoặc hoàn thành trong ngày đang chọn -->
+          <div id="cal-day-todos-wrap" class="pt-2.5 mt-2.5 border-t border-slate-200/80 space-y-2">
+            <div class="flex items-center justify-between">
+              <h4 class="text-[11px] font-bold text-slate-600 uppercase tracking-wide">Việc cần làm ngày này</h4>
+              <span id="cal-day-todos-count" class="text-[11px] font-semibold text-slate-500">0 việc</span>
+            </div>
+            <div id="cal-day-todos" class="space-y-1.5"></div>
+          </div>
         </div>
 
         <!-- Biểu đồ xu hướng 14 ngày gần nhất -->
@@ -369,6 +420,11 @@
                 <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
                 <span>Xuất CSV Nhật ký đầy đủ</span>
               </button>
+              <!-- Nút xuất danh sách Việc cần làm (To-Do) ra file CSV cho Excel / Google Sheets -->
+              <button id="btn-export-csv-todos" type="button" class="sm:col-span-2 flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-violet-50 hover:bg-violet-100 text-violet-800 border border-violet-200 text-xs font-semibold transition active:scale-95">
+                <i data-lucide="list-todo" class="w-4 h-4"></i>
+                <span>Xuất CSV Việc cần làm (To-Do)</span>
+              </button>
             </div>
           </div>
 
@@ -405,14 +461,72 @@
         </div>
       </section>
 
+      <!-- =========================================================
+           TAB MỚI: VIỆC LÀM (TO-DO LIST, TOP 3 MIT, SUBTASKS & NHÃN)
+           ========================================================= -->
+      <section id="view-todos" class="hidden p-4 space-y-4">
+        <!-- Khối Top 3 việc quan trọng nhất hôm nay (MIT - Most Important Tasks) -->
+        <div id="todos-mit-card" class="rounded-2xl bg-slate-900 text-white p-4 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              <i data-lucide="star" class="w-4 h-4 text-amber-400 fill-amber-400"></i>
+              <h2 class="text-xs font-bold uppercase tracking-wide text-amber-300">Top 3 việc quan trọng hôm nay</h2>
+            </div>
+            <span id="todos-mit-counter" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white/10 text-slate-200">0/3</span>
+          </div>
+          <div id="todos-mit-list" class="space-y-1.5"></div>
+        </div>
+
+        <!-- Cảnh báo việc quá hạn kèm nút dời nhanh 1 chạm sang hôm nay -->
+        <div id="todos-overdue-banner" class="hidden rounded-2xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0 text-xs text-amber-900">
+            <i data-lucide="clock-alert" class="w-4 h-4 text-amber-600 shrink-0"></i>
+            <span id="todos-overdue-text" class="truncate font-medium">Bạn có 0 việc quá hạn</span>
+          </div>
+          <button id="btn-todos-rollover" type="button" class="shrink-0 px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-semibold transition active:scale-95">
+            Dời tất cả sang hôm nay
+          </button>
+        </div>
+
+        <!-- Ô nhập nhanh 1 chạm (Quick Add) cho Tab Việc làm -->
+        <form id="todos-quick-form" class="flex items-center gap-1.5">
+          <input id="todos-quick-input" type="text" placeholder="Nhập nhanh việc cần làm rồi bấm Enter..." class="flex-1 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900" />
+          <button type="submit" class="h-10 px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shrink-0 transition active:scale-95">
+            Thêm
+          </button>
+          <button id="btn-todos-open-detail" type="button" title="Tạo việc có đầy đủ tùy chọn" class="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center shrink-0 transition active:scale-95">
+            <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+          </button>
+        </form>
+
+        <!-- Thanh lọc nhóm công việc: Hôm nay / Quá hạn / Sắp tới / Hộp chờ / Đã xong -->
+        <div id="todos-status-filters" class="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          <button type="button" data-todo-filter="today" class="todo-status-btn px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-900 text-white shrink-0">Hôm nay</button>
+          <button type="button" data-todo-filter="overdue" class="todo-status-btn px-3 py-1.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200 shrink-0">Quá hạn</button>
+          <button type="button" data-todo-filter="upcoming" class="todo-status-btn px-3 py-1.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200 shrink-0">Sắp tới</button>
+          <button type="button" data-todo-filter="inbox" class="todo-status-btn px-3 py-1.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200 shrink-0">Hộp chờ</button>
+          <button type="button" data-todo-filter="done" class="todo-status-btn px-3 py-1.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200 shrink-0">Đã xong</button>
+        </div>
+
+        <!-- Thanh lọc nhanh theo Nhãn (Tag) -->
+        <div id="todos-tag-filters" class="flex items-center gap-1.5 overflow-x-auto pb-0.5"></div>
+
+        <!-- Danh sách thẻ việc cần làm -->
+        <div id="todos-list" class="space-y-2.5"></div>
+      </section>
+
     </main>
 
-    <!-- Thanh điều hướng 4 Tab cố định dưới cùng (tương ứng 4 icon trong ảnh mẫu) -->
+    <!-- Thanh điều hướng 5 Tab cố định dưới cùng (đã bổ sung tab Việc làm cạnh tab Hôm nay) -->
     <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-xl bg-white/95 backdrop-blur-md border-t border-slate-200 z-30 safe-bottom sm:rounded-b-3xl">
-      <div class="grid grid-cols-4 h-16">
+      <div class="grid grid-cols-5 h-16">
         <button type="button" data-tab="today" class="nav-tab-btn flex flex-col items-center justify-center gap-1 text-slate-900 font-semibold">
           <i data-lucide="check-square" class="w-5 h-5"></i>
           <span class="text-[11px]">Hôm nay</span>
+        </button>
+        <button type="button" data-tab="todos" class="nav-tab-btn flex flex-col items-center justify-center gap-1 text-slate-400 hover:text-slate-700">
+          <i data-lucide="list-todo" class="w-5 h-5"></i>
+          <span class="text-[11px]">Việc làm</span>
         </button>
         <button type="button" data-tab="report" class="nav-tab-btn flex flex-col items-center justify-center gap-1 text-slate-400 hover:text-slate-700">
           <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
@@ -514,6 +628,116 @@
   </div>
 
   <!-- =========================================================
+       MODAL THÊM / CHỈNH SỬA VIỆC CẦN LÀM (TO-DO, MIT, TAG & SUBTASKS)
+       ========================================================= -->
+  <div id="todo-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 space-y-4 max-h-[90vh] overflow-y-auto shadow-xl">
+      <div class="flex items-center justify-between">
+        <h2 id="todo-modal-title" class="text-base font-bold text-slate-900">Thêm việc cần làm</h2>
+        <button id="btn-close-todo-modal" type="button" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <form id="todo-form" class="space-y-3.5">
+        <input type="hidden" id="todo-id-input" />
+
+        <div>
+          <label for="todo-title-input" class="block text-xs font-semibold text-slate-700 mb-1">Tên công việc *</label>
+          <input id="todo-title-input" type="text" required placeholder="VD: Gửi báo cáo tuần, Đóng tiền điện..." class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />
+        </div>
+
+        <!-- Chọn ngày hạn kèm 3 nút điền nhanh: Hôm nay / Ngày mai / Hộp chờ -->
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label for="todo-date-input" class="block text-xs font-semibold text-slate-700">Ngày hạn (để trống = Hộp chờ)</label>
+            <div class="flex items-center gap-1">
+              <button type="button" data-todo-quick-date="today" class="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-700">Hôm nay</button>
+              <button type="button" data-todo-quick-date="tomorrow" class="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-700">Ngày mai</button>
+              <button type="button" data-todo-quick-date="none" class="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-700">Hộp chờ</button>
+            </div>
+          </div>
+          <input id="todo-date-input" type="date" class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-slate-900" />
+        </div>
+
+        <div class="grid grid-cols-3 gap-2.5">
+          <div>
+            <label for="todo-priority-input" class="block text-xs font-semibold text-slate-700 mb-1">Ưu tiên</label>
+            <select id="todo-priority-input" class="w-full rounded-xl border border-slate-200 px-2.5 py-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-slate-900">
+              <option value="high">Cao</option>
+              <option value="medium" selected>Trung bình</option>
+              <option value="low">Thấp</option>
+            </select>
+          </div>
+          <div>
+            <label for="todo-time-input" class="block text-xs font-semibold text-slate-700 mb-1">Khung giờ</label>
+            <select id="todo-time-input" class="w-full rounded-xl border border-slate-200 px-2.5 py-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-slate-900">
+              <option value="anytime">Cả ngày</option>
+              <option value="morning">Sáng</option>
+              <option value="afternoon">Chiều</option>
+              <option value="evening">Tối</option>
+            </select>
+          </div>
+          <div>
+            <label for="todo-tag-input" class="block text-xs font-semibold text-slate-700 mb-1">Nhãn (Tag)</label>
+            <select id="todo-tag-input" class="w-full rounded-xl border border-slate-200 px-2.5 py-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-slate-900">
+              <option value="work">Công việc</option>
+              <option value="personal" selected>Cá nhân</option>
+              <option value="study">Học tập</option>
+              <option value="finance">Tài chính</option>
+              <option value="health">Sức khỏe</option>
+              <option value="other">Khác</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Tùy chọn ghim vào Top 3 việc quan trọng nhất trong ngày (MIT) -->
+        <label class="flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 cursor-pointer">
+          <div class="flex items-center gap-2 min-w-0">
+            <i data-lucide="star" class="w-4 h-4 text-amber-500 shrink-0"></i>
+            <div class="min-w-0">
+              <p class="text-xs font-bold text-amber-950">Ghim vào Top 3 quan trọng (MIT)</p>
+              <p class="text-[11px] text-amber-800/80">Ưu tiên hiển thị đầu danh sách (tối đa 3 việc/ngày)</p>
+            </div>
+          </div>
+          <input id="todo-mit-input" type="checkbox" class="w-4 h-4 rounded accent-amber-600 shrink-0" />
+        </label>
+
+        <!-- Quản lý danh sách Việc con (Subtasks) -->
+        <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2">
+          <label class="block text-xs font-semibold text-slate-700">Việc con (Subtasks)</label>
+          <div id="todo-subtasks-editor" class="space-y-1.5"></div>
+          <div class="flex items-center gap-1.5">
+            <input id="todo-subtask-new-input" type="text" placeholder="Thêm bước nhỏ..." class="flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-slate-900" />
+            <button id="btn-add-subtask-item" type="button" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shrink-0">
+              + Thêm
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label for="todo-note-input" class="block text-xs font-semibold text-slate-700 mb-1">Ghi chú ngắn</label>
+          <textarea id="todo-note-input" rows="2" placeholder="Link tham khảo, địa điểm hoặc lưu ý thêm..." class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-slate-900"></textarea>
+        </div>
+
+        <div class="flex items-center justify-between gap-2 pt-1">
+          <button id="btn-delete-todo-modal" type="button" class="hidden px-3.5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold">
+            Xóa việc
+          </button>
+          <div class="flex items-center gap-2 ml-auto">
+            <button id="btn-cancel-todo-modal" type="button" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">
+              Hủy
+            </button>
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">
+              Lưu công việc
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =========================================================
        MODAL XÁC NHẬN HÀNH ĐỘNG (THAY THẾ HOÀN TOÀN CONFIRM/ALERT)
        ========================================================= -->
   <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
@@ -569,6 +793,16 @@
         <div>
           <p class="text-xs font-bold text-sky-950">Xuất CSV Nhật ký chi tiết</p>
           <p class="text-[11px] text-sky-700">Toàn bộ lịch sử theo từng dòng dữ liệu</p>
+        </div>
+      </button>
+      <!-- Nút xuất nhanh CSV danh sách Việc cần làm trong Modal Header -->
+      <button id="btn-quick-csv-todos" type="button" class="w-full flex items-center gap-3 p-3 rounded-2xl bg-violet-50/70 hover:bg-violet-50 border border-violet-200 text-left transition">
+        <div class="w-9 h-9 rounded-xl bg-violet-600 text-white flex items-center justify-center shrink-0">
+          <i data-lucide="list-todo" class="w-4 h-4"></i>
+        </div>
+        <div>
+          <p class="text-xs font-bold text-violet-950">Xuất CSV Việc cần làm (To-Do)</p>
+          <p class="text-[11px] text-violet-700">Toàn bộ công việc, nhãn, ưu tiên & tiến độ việc con</p>
         </div>
       </button>
     </div>
@@ -638,6 +872,22 @@
       evening: 'Buổi tối'
     };
 
+    // Cấu hình nhãn (Tag) và mức ưu tiên dùng riêng cho tính năng To-Do List
+    const TODO_TAGS = {
+      work: { label: 'Công việc', badgeClass: 'bg-sky-50 text-sky-700 border-sky-200' },
+      personal: { label: 'Cá nhân', badgeClass: 'bg-slate-100 text-slate-700 border-slate-200' },
+      study: { label: 'Học tập', badgeClass: 'bg-violet-50 text-violet-700 border-violet-200' },
+      finance: { label: 'Tài chính', badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+      health: { label: 'Sức khỏe', badgeClass: 'bg-teal-50 text-teal-700 border-teal-200' },
+      other: { label: 'Khác', badgeClass: 'bg-amber-50 text-amber-700 border-amber-200' }
+    };
+
+    const TODO_PRIORITIES = {
+      high: { label: 'Cao', rank: 1, dotClass: 'bg-rose-500', textClass: 'text-rose-600' },
+      medium: { label: 'Vừa', rank: 2, dotClass: 'bg-amber-400', textClass: 'text-amber-600' },
+      low: { label: 'Thấp', rank: 3, dotClass: 'bg-slate-300', textClass: 'text-slate-500' }
+    };
+
     const DAY_SHORT_VI = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
     /* =====================================================================
@@ -700,7 +950,9 @@
       lastUpdated: new Date().toISOString(),
       habits: [],
       // logs dạng: { "habit_id": { "YYYY-MM-DD": số_đạt_được } }
-      logs: {}
+      logs: {},
+      // todos: danh sách công việc tách riêng hoàn toàn khỏi habits để không ảnh hưởng Heatmap và Streak
+      todos: []
     };
 
     // Trạng thái giao diện tạm thời (UI State)
@@ -714,8 +966,14 @@
       calViewYear: todayDate.getFullYear(),
       calViewMonth: todayDate.getMonth(),
       calSelectedKey: todayKey,
-      selectedColor: 'sky'
+      selectedColor: 'sky',
+      // Bộ lọc cho Tab Việc làm: nhóm thời gian ('today' | 'overdue' | 'upcoming' | 'inbox' | 'done') và nhãn ('all' | key)
+      todoFilter: 'today',
+      todoTagFilter: 'all'
     };
+
+    // Danh sách việc con (subtasks) tạm thời khi đang mở Modal Thêm/Sửa công việc
+    let modalSubtasksDraft = [];
 
     // Khởi tạo mở ở Tab "Báo cáo" nếu muốn thấy ngay heatmap, nhưng Tab "Hôm nay" là trung tâm check-in — ta mở ở Tab "Báo cáo" hay "Hôm nay"?
     // Mở ở Tab "Báo cáo" giúp kiểm tra ngay màn hình giống ảnh mẫu, sau đó chuyển sang "Hôm nay" chỉ 1 chạm!
@@ -779,11 +1037,91 @@
         }
       });
 
+      // Tạo vài việc mẫu minh họa đủ tính năng (Top 3 MIT, Subtasks, Nhãn, Hộp chờ và Quá hạn)
+      const yesterdayKey = toDateKey(addDays(todayDate, -1));
+      const tomorrowKey = toDateKey(addDays(todayDate, 1));
+      const demoTodos = [
+        {
+          id: 't_demo_1',
+          title: 'Hoàn thiện kế hoạch tuần mới',
+          dueDate: todayKey,
+          timeOfDay: 'morning',
+          priority: 'high',
+          tag: 'work',
+          isMIT: true,
+          done: false,
+          completedAt: null,
+          note: 'Ưu tiên hoàn thành trước 11h trưa',
+          subtasks: [
+            { id: 'st_1', title: 'Rà soát mục tiêu tuần trước', done: true },
+            { id: 'st_2', title: 'Chốt 3 đầu việc trọng tâm', done: false }
+          ],
+          createdAt: todayKey
+        },
+        {
+          id: 't_demo_2',
+          title: 'Ôn tập 20 từ vựng mới',
+          dueDate: todayKey,
+          timeOfDay: 'evening',
+          priority: 'medium',
+          tag: 'study',
+          isMIT: true,
+          done: false,
+          completedAt: null,
+          note: '',
+          subtasks: [],
+          createdAt: todayKey
+        },
+        {
+          id: 't_demo_3',
+          title: 'Kiểm tra lại chi tiêu tháng này',
+          dueDate: yesterdayKey,
+          timeOfDay: 'anytime',
+          priority: 'medium',
+          tag: 'finance',
+          isMIT: false,
+          done: false,
+          completedAt: null,
+          note: 'Việc mẫu quá hạn để thử nút Dời sang hôm nay',
+          subtasks: [],
+          createdAt: yesterdayKey
+        },
+        {
+          id: 't_demo_4',
+          title: 'Đặt lịch bảo dưỡng xe định kỳ',
+          dueDate: tomorrowKey,
+          timeOfDay: 'afternoon',
+          priority: 'low',
+          tag: 'personal',
+          isMIT: false,
+          done: false,
+          completedAt: null,
+          note: '',
+          subtasks: [],
+          createdAt: todayKey
+        },
+        {
+          id: 't_demo_5',
+          title: 'Tổng hợp danh sách sách muốn đọc quý tới',
+          dueDate: null,
+          timeOfDay: 'anytime',
+          priority: 'low',
+          tag: 'study',
+          isMIT: false,
+          done: false,
+          completedAt: null,
+          note: 'Lưu trong Hộp chờ (chưa ấn định ngày)',
+          subtasks: [],
+          createdAt: todayKey
+        }
+      ];
+
       return {
         isDemo: true,
         lastUpdated: new Date().toISOString(),
         habits: demoHabits,
-        logs
+        logs,
+        todos: demoTodos
       };
     }
 
@@ -794,7 +1132,11 @@
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed && Array.isArray(parsed.habits) && typeof parsed.logs === 'object') {
-            appData = parsed;
+            // Đảm bảo tương thích ngược: nếu dữ liệu cũ chưa có mảng todos thì tự khởi tạo mảng rỗng
+            appData = {
+              ...parsed,
+              todos: Array.isArray(parsed.todos) ? parsed.todos : []
+            };
             return;
           }
         }
@@ -991,6 +1333,9 @@
       const listEl = document.getElementById('today-habit-list');
       const filtered = appData.habits.filter((h) => uiState.todayFilter === 'all' || h.timeOfDay === uiState.todayFilter);
 
+      // Luôn cập nhật khối Việc cần làm ở Tab Hôm nay kể cả khi danh sách thói quen đang trống
+      renderTodayTodosSection();
+
       if (appData.habits.length === 0) {
         listEl.innerHTML = `
           <div class="rounded-2xl border border-dashed border-slate-300 p-8 text-center space-y-2">
@@ -998,6 +1343,7 @@
             <p class="text-xs text-slate-500">Bấm nút <strong>+ Thêm</strong> ở góc trên phải để tạo thói quen đầu tiên của bạn.</p>
           </div>
         `;
+        refreshIcons();
         return;
       }
 
@@ -1007,6 +1353,7 @@
             Không có thói quen nào trong khung giờ này.
           </div>
         `;
+        refreshIcons();
         return;
       }
 
@@ -1365,6 +1712,9 @@
         }).join('');
       }
 
+      // 3B. Hiển thị thêm các việc To-Do có hạn hoặc hoàn thành trong ngày đang chọn (chế độ chỉ xem)
+      renderCalendarDayTodos(uiState.calSelectedKey);
+
       // 4. Vẽ biểu đồ Chart.js 14 ngày gần nhất
       renderTrendChart();
     }
@@ -1457,12 +1807,508 @@
       updateStorageInfo();
     }
 
+    /* =====================================================================
+       8B. LOGIC & RENDER TÍNH NĂNG TO-DO LIST (MIT, ROLLOVER, SUBTASKS, TAG)
+       ===================================================================== */
+
+    // Đảm bảo mảng appData.todos luôn tồn tại trước khi đọc/ghi
+    function getTodosList() {
+      if (!Array.isArray(appData.todos)) appData.todos = [];
+      return appData.todos;
+    }
+
+    // Lọc các công việc quá hạn (có dueDate < hôm nay và chưa hoàn thành)
+    function getOverdueTodos() {
+      return getTodosList().filter((t) => !t.done && t.dueDate && t.dueDate < todayKey);
+    }
+
+    // Đếm số việc đang được ghim vào Top 3 MIT trong cùng một ngày hạn (để giới hạn tối đa 3 việc/ngày)
+    function countMITForDate(dateKey, excludeTodoId = null) {
+      return getTodosList().filter((t) => {
+        if (excludeTodoId && t.id === excludeTodoId) return false;
+        return t.isMIT && (t.dueDate || null) === (dateKey || null);
+      }).length;
+    }
+
+    // Sắp xếp danh sách công việc: chưa xong lên trước -> MIT ghim lên đầu -> ưu tiên Cao đến Thấp -> ngày hạn gần nhất
+    function sortTodos(list) {
+      return [...list].sort((a, b) => {
+        if (a.done !== b.done) return a.done ? 1 : -1;
+        if (a.isMIT !== b.isMIT) return a.isMIT ? -1 : 1;
+        const pa = (TODO_PRIORITIES[a.priority] || TODO_PRIORITIES.medium).rank;
+        const pb = (TODO_PRIORITIES[b.priority] || TODO_PRIORITIES.medium).rank;
+        if (pa !== pb) return pa - pb;
+        const da = a.dueDate || '9999-12-31';
+        const db = b.dueDate || '9999-12-31';
+        if (da !== db) return da.localeCompare(db);
+        return String(a.id).localeCompare(String(b.id));
+      });
+    }
+
+    // Thêm nhanh 1 công việc từ ô Quick Add (tự động gắn ngày hạn, buổi và nhãn phù hợp ngữ cảnh)
+    function addQuickTodo(title, dueDate, timeOfDay = 'anytime', tag = 'personal') {
+      const cleanTitle = String(title || '').trim();
+      if (!cleanTitle) return false;
+      const newTodo = {
+        id: 't_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+        title: cleanTitle,
+        dueDate: dueDate || null,
+        timeOfDay: timeOfDay || 'anytime',
+        priority: 'medium',
+        tag: TODO_TAGS[tag] ? tag : 'personal',
+        isMIT: false,
+        done: false,
+        completedAt: null,
+        note: '',
+        subtasks: [],
+        createdAt: todayKey
+      };
+      getTodosList().unshift(newTodo);
+      appData.isDemo = false;
+      saveToStorage();
+      renderAll();
+      showToast('Đã thêm việc mới');
+      return true;
+    }
+
+    // Đảo trạng thái hoàn thành của 1 công việc (tự ghi nhận ngày hoàn thành completedAt để hiện trên Tab Lịch)
+    function toggleTodoDone(todoId) {
+      const todo = getTodosList().find((t) => t.id === todoId);
+      if (!todo) return;
+      todo.done = !todo.done;
+      todo.completedAt = todo.done ? todayKey : null;
+      appData.isDemo = false;
+      saveToStorage();
+      renderAll();
+    }
+
+    // Đảo trạng thái hoàn thành của 1 việc con (Subtask) trực tiếp trên thẻ công việc
+    function toggleTodoSubtask(todoId, subtaskId) {
+      const todo = getTodosList().find((t) => t.id === todoId);
+      if (!todo || !Array.isArray(todo.subtasks)) return;
+      const st = todo.subtasks.find((s) => s.id === subtaskId);
+      if (!st) return;
+      st.done = !st.done;
+      appData.isDemo = false;
+      saveToStorage();
+      renderAll();
+    }
+
+    // Bật/tắt ghim Top 3 việc quan trọng nhất (MIT), chặn vượt quá 3 việc trong cùng 1 ngày
+    function toggleTodoMIT(todoId) {
+      const todo = getTodosList().find((t) => t.id === todoId);
+      if (!todo) return;
+      if (!todo.isMIT) {
+        const targetDate = todo.dueDate || todayKey;
+        if (countMITForDate(targetDate, todo.id) >= 3) {
+          showToast('Mỗi ngày chỉ nên ghim tối đa 3 việc quan trọng nhất (MIT)');
+          return;
+        }
+        // Nếu việc đang ở Hộp chờ mà bấm ghim MIT thì tự đưa về hôm nay
+        if (!todo.dueDate) todo.dueDate = todayKey;
+        todo.isMIT = true;
+        showToast('Đã ghim vào Top 3 việc quan trọng');
+      } else {
+        todo.isMIT = false;
+        showToast('Đã bỏ ghim khỏi Top 3');
+      }
+      appData.isDemo = false;
+      saveToStorage();
+      renderAll();
+    }
+
+    // Dời toàn bộ việc quá hạn sang ngày hôm nay chỉ bằng 1 chạm (Rollover)
+    function rolloverOverdueTodos() {
+      const overdue = getOverdueTodos();
+      if (overdue.length === 0) return;
+      overdue.forEach((t) => {
+        t.dueDate = todayKey;
+      });
+      appData.isDemo = false;
+      saveToStorage();
+      renderAll();
+      showToast(`Đã dời ${overdue.length} việc quá hạn sang hôm nay`);
+    }
+
+    // Tạo mã HTML cho 1 thẻ công việc (dùng chung ở Tab Hôm nay và Tab Việc làm)
+    // Phân biệt rõ với Thói quen: dùng checkbox hình vuông thay vì nút tròn màu Heatmap
+    function buildTodoCardHtml(todo) {
+      const prio = TODO_PRIORITIES[todo.priority] || TODO_PRIORITIES.medium;
+      const tag = TODO_TAGS[todo.tag] || TODO_TAGS.personal;
+      const subtasks = Array.isArray(todo.subtasks) ? todo.subtasks : [];
+      const doneSubCount = subtasks.filter((s) => s.done).length;
+      const isOverdue = !todo.done && todo.dueDate && todo.dueDate < todayKey;
+
+      const dueLabel = !todo.dueDate
+        ? 'Hộp chờ'
+        : todo.dueDate === todayKey
+          ? 'Hôm nay'
+          : formatDateViShort(todo.dueDate);
+
+      return `
+        <div class="rounded-2xl border ${todo.isMIT && !todo.done ? 'border-amber-300 bg-amber-50/30' : todo.done ? 'border-slate-200 bg-slate-50/70' : 'border-slate-200 bg-white'} p-3 transition">
+          <div class="flex items-start gap-2.5">
+            <!-- Ô check hình vuông (để mắt phân biệt ngay với nút check tròn của Thói quen) -->
+            <button type="button" data-todo-action="toggle-todo" data-todo-id="${todo.id}"
+              class="mt-0.5 w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition active:scale-90 ${
+                todo.done ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-300 hover:border-slate-500 text-transparent'
+              }">
+              <i data-lucide="check" class="w-3.5 h-3.5"></i>
+            </button>
+
+            <!-- Nội dung chính công việc (bấm vào để mở Modal chỉnh sửa) -->
+            <div class="flex-1 min-w-0 cursor-pointer" data-todo-action="edit-todo" data-todo-id="${todo.id}">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="w-2 h-2 rounded-full shrink-0 ${prio.dotClass}" title="Ưu tiên: ${prio.label}"></span>
+                <p class="text-xs sm:text-sm font-bold leading-snug ${todo.done ? 'line-through text-slate-400' : 'text-slate-900'}">${escapeHtml(todo.title)}</p>
+              </div>
+
+              <!-- Hàng nhãn thông tin phụ: Tag, ngày hạn, buổi, tiến độ việc con -->
+              <div class="flex items-center gap-1.5 flex-wrap mt-1.5">
+                <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-md border ${tag.badgeClass}">${tag.label}</span>
+                <span class="text-[10px] font-medium px-1.5 py-0.5 rounded-md ${isOverdue ? 'bg-rose-50 text-rose-700 font-semibold' : 'bg-slate-100 text-slate-600'}">${dueLabel}</span>
+                ${todo.timeOfDay && todo.timeOfDay !== 'anytime' ? `<span class="text-[10px] text-slate-500">${TIME_LABELS[todo.timeOfDay]}</span>` : ''}
+                ${subtasks.length > 0 ? `<span class="text-[10px] font-semibold text-slate-500">· ${doneSubCount}/${subtasks.length} bước</span>` : ''}
+              </div>
+
+              ${todo.note ? `<p class="text-[11px] text-slate-500 mt-1 line-clamp-2">${escapeHtml(todo.note)}</p>` : ''}
+            </div>
+
+            <!-- Nút sao ghim nhanh Top 3 MIT -->
+            <button type="button" data-todo-action="toggle-mit" data-todo-id="${todo.id}" title="${todo.isMIT ? 'Bỏ ghim Top 3' : 'Ghim vào Top 3 quan trọng'}"
+              class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition active:scale-90 ${
+                todo.isMIT ? 'bg-amber-100 text-amber-500' : 'text-slate-300 hover:text-amber-500 hover:bg-slate-100'
+              }">
+              <i data-lucide="star" class="w-4 h-4 ${todo.isMIT ? 'fill-amber-400' : ''}"></i>
+            </button>
+          </div>
+
+          <!-- Danh sách Việc con (Subtasks) có thể bấm hoàn thành ngay trên thẻ -->
+          ${subtasks.length > 0 ? `
+            <div class="mt-2.5 ml-8 pl-2.5 border-l-2 border-slate-100 space-y-1.5">
+              ${subtasks.map((st) => `
+                <button type="button" data-todo-action="toggle-subtask" data-todo-id="${todo.id}" data-subtask-id="${st.id}"
+                  class="w-full flex items-center gap-2 text-left group">
+                  <span class="w-4 h-4 rounded border flex items-center justify-center shrink-0 transition ${
+                    st.done ? 'bg-emerald-500 border-emerald-500 text-white' : 'bg-white border-slate-300 group-hover:border-slate-500 text-transparent'
+                  }">
+                    <svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  </span>
+                  <span class="text-[11px] leading-snug ${st.done ? 'line-through text-slate-400' : 'text-slate-700'}">${escapeHtml(st.title)}</span>
+                </button>
+              `).join('')}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    // Render khối Việc cần làm bên trong Tab Hôm nay (lọc theo ngày đang chọn và khung giờ)
+    function renderTodayTodosSection() {
+      const dateKey = uiState.selectedTodayKey;
+      const allForDate = getTodosList().filter((t) => t.dueDate === dateKey);
+      const doneForDate = allForDate.filter((t) => t.done).length;
+
+      // 1. Cập nhật dòng phụ trên thẻ tiến độ màu đen và huy hiệu số lượng
+      const summaryEl = document.getElementById('today-todo-summary');
+      if (summaryEl) {
+        summaryEl.textContent = allForDate.length > 0
+          ? `Việc cần làm: ${doneForDate}/${allForDate.length} hoàn thành`
+          : 'Việc cần làm: Chưa có việc ngày này';
+      }
+      const badgeEl = document.getElementById('today-todo-badge');
+      if (badgeEl) badgeEl.textContent = `${doneForDate}/${allForDate.length}`;
+
+      // 2. Hiện cảnh báo quá hạn nếu đang xem đúng ngày hôm nay
+      const overdueBanner = document.getElementById('today-overdue-banner');
+      const overdueList = getOverdueTodos();
+      if (overdueBanner) {
+        const showOverdue = dateKey === todayKey && overdueList.length > 0;
+        overdueBanner.classList.toggle('hidden', !showOverdue);
+        if (showOverdue) {
+          document.getElementById('today-overdue-text').textContent = `Bạn có ${overdueList.length} việc quá hạn chưa xong`;
+        }
+      }
+
+      // 3. Lọc theo bộ lọc khung giờ đang chọn ở Tab Hôm nay
+      const filtered = sortTodos(
+        allForDate.filter((t) => uiState.todayFilter === 'all' || (t.timeOfDay || 'anytime') === uiState.todayFilter)
+      );
+
+      const listEl = document.getElementById('today-todo-list');
+      if (!listEl) return;
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `
+          <div class="rounded-2xl bg-slate-50 border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500">
+            ${allForDate.length === 0 ? 'Chưa có việc cần làm cho ngày này. Nhập nhanh ở ô trên nhé!' : 'Không có việc nào trong khung giờ đang chọn.'}
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map((t) => buildTodoCardHtml(t)).join('');
+    }
+
+    // Render toàn bộ Tab Việc làm (Top 3 MIT, Rollover, bộ lọc nhóm, bộ lọc Nhãn & danh sách)
+    function renderTodosTab() {
+      const todos = getTodosList();
+
+      // 1. Khối Top 3 việc quan trọng nhất hôm nay (MIT)
+      const mitToday = sortTodos(todos.filter((t) => t.isMIT && t.dueDate === todayKey));
+      const mitCounter = document.getElementById('todos-mit-counter');
+      const mitListEl = document.getElementById('todos-mit-list');
+      if (mitCounter) mitCounter.textContent = `${mitToday.length}/3`;
+      if (mitListEl) {
+        if (mitToday.length === 0) {
+          mitListEl.innerHTML = `
+            <p class="text-xs text-slate-300 leading-relaxed">
+              Chưa ghim việc trọng tâm nào hôm nay. Hãy bấm biểu tượng <strong>★</strong> ở bất kỳ công việc nào để chọn tối đa 3 việc quan trọng nhất.
+            </p>
+          `;
+        } else {
+          mitListEl.innerHTML = mitToday.map((t) => `
+            <div class="flex items-center justify-between gap-2 rounded-xl bg-white/10 px-3 py-2">
+              <button type="button" data-todo-action="toggle-todo" data-todo-id="${t.id}" class="flex items-center gap-2 min-w-0 text-left flex-1">
+                <span class="w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
+                  t.done ? 'bg-emerald-400 border-emerald-400 text-slate-900' : 'border-slate-400 text-transparent'
+                }">
+                  <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                </span>
+                <span class="text-xs font-semibold truncate ${t.done ? 'line-through text-slate-400' : 'text-white'}">${escapeHtml(t.title)}</span>
+              </button>
+              <button type="button" data-todo-action="edit-todo" data-todo-id="${t.id}" class="text-[11px] text-amber-300 hover:text-amber-200 shrink-0 font-medium">
+                Sửa
+              </button>
+            </div>
+          `).join('');
+        }
+      }
+
+      // 2. Cảnh báo việc quá hạn
+      const overdueList = getOverdueTodos();
+      const overdueBanner = document.getElementById('todos-overdue-banner');
+      if (overdueBanner) {
+        overdueBanner.classList.toggle('hidden', overdueList.length === 0);
+        if (overdueList.length > 0) {
+          document.getElementById('todos-overdue-text').textContent = `Bạn có ${overdueList.length} việc quá hạn chưa hoàn thành`;
+        }
+      }
+
+      // 3. Tính số lượng cho từng nhóm bộ lọc trạng thái
+      const counts = {
+        today: todos.filter((t) => !t.done && t.dueDate === todayKey).length,
+        overdue: overdueList.length,
+        upcoming: todos.filter((t) => !t.done && t.dueDate && t.dueDate > todayKey).length,
+        inbox: todos.filter((t) => !t.done && !t.dueDate).length,
+        done: todos.filter((t) => t.done).length
+      };
+      const statusLabels = {
+        today: 'Hôm nay',
+        overdue: 'Quá hạn',
+        upcoming: 'Sắp tới',
+        inbox: 'Hộp chờ',
+        done: 'Đã xong'
+      };
+
+      document.querySelectorAll('.todo-status-btn').forEach((btn) => {
+        const key = btn.dataset.todoFilter;
+        const active = key === uiState.todoFilter;
+        const count = counts[key] || 0;
+        btn.textContent = count > 0 ? `${statusLabels[key]} (${count})` : statusLabels[key];
+        if (active) {
+          btn.className = 'todo-status-btn px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-900 text-white shrink-0 transition';
+        } else if (key === 'overdue' && count > 0) {
+          btn.className = 'todo-status-btn px-3 py-1.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 shrink-0 transition';
+        } else {
+          btn.className = 'todo-status-btn px-3 py-1.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200 shrink-0 transition';
+        }
+      });
+
+      // 4. Render thanh lọc theo Nhãn (Tag)
+      const tagBar = document.getElementById('todos-tag-filters');
+      if (tagBar) {
+        const tagKeys = ['all', ...Object.keys(TODO_TAGS)];
+        tagBar.innerHTML = tagKeys.map((tk) => {
+          const active = uiState.todoTagFilter === tk;
+          const label = tk === 'all' ? 'Tất cả nhãn' : TODO_TAGS[tk].label;
+          return `
+            <button type="button" data-todo-tag="${tk}" class="px-2.5 py-1 rounded-lg text-[11px] shrink-0 transition ${
+              active ? 'bg-slate-800 text-white font-semibold' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 font-medium'
+            }">${label}</button>
+          `;
+        }).join('');
+      }
+
+      // 5. Lọc danh sách theo nhóm + nhãn hiện tại
+      let filtered = todos.filter((t) => {
+        if (uiState.todoFilter === 'today') return !t.done && t.dueDate === todayKey;
+        if (uiState.todoFilter === 'overdue') return !t.done && t.dueDate && t.dueDate < todayKey;
+        if (uiState.todoFilter === 'upcoming') return !t.done && t.dueDate && t.dueDate > todayKey;
+        if (uiState.todoFilter === 'inbox') return !t.done && !t.dueDate;
+        if (uiState.todoFilter === 'done') return t.done;
+        return true;
+      });
+
+      if (uiState.todoTagFilter !== 'all') {
+        filtered = filtered.filter((t) => (t.tag || 'personal') === uiState.todoTagFilter);
+      }
+
+      filtered = sortTodos(filtered);
+
+      const listEl = document.getElementById('todos-list');
+      if (!listEl) return;
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `
+          <div class="rounded-2xl border border-dashed border-slate-300 p-8 text-center space-y-1.5">
+            <p class="text-sm font-semibold text-slate-700">Không có công việc nào ở mục này</p>
+            <p class="text-xs text-slate-500">Bạn có thể nhập nhanh ở ô trên hoặc bấm nút <strong>+ Thêm</strong> ở góc trên phải.</p>
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map((t) => buildTodoCardHtml(t)).join('');
+    }
+
+    // Render danh sách việc To-Do (chỉ xem) cho ngày đang chọn ở Tab Lịch
+    function renderCalendarDayTodos(dateKey) {
+      const container = document.getElementById('cal-day-todos');
+      const countEl = document.getElementById('cal-day-todos-count');
+      if (!container) return;
+
+      const dayTodos = sortTodos(
+        getTodosList().filter((t) => t.dueDate === dateKey || t.completedAt === dateKey)
+      );
+
+      if (countEl) countEl.textContent = `${dayTodos.length} việc`;
+
+      if (dayTodos.length === 0) {
+        container.innerHTML = `<p class="text-[11px] text-slate-400">Không có việc cần làm nào trong ngày này.</p>`;
+        return;
+      }
+
+      container.innerHTML = dayTodos.map((t) => {
+        const tag = TODO_TAGS[t.tag] || TODO_TAGS.personal;
+        return `
+          <div class="flex items-center justify-between gap-2 bg-white rounded-xl px-3 py-2 border border-slate-200/70">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-2 h-2 rounded-xs shrink-0 ${t.done ? 'bg-emerald-500' : 'bg-slate-300'}"></span>
+              <span class="text-xs font-semibold truncate ${t.done ? 'line-through text-slate-400' : 'text-slate-800'}">${escapeHtml(t.title)}</span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded border shrink-0 ${tag.badgeClass}">${tag.label}</span>
+            </div>
+            <span class="px-2 py-0.5 rounded-lg text-[10px] font-semibold shrink-0 ${
+              t.done ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'
+            }">
+              ${t.done ? 'Đã xong ✓' : 'Chưa xong'}
+            </span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Render danh sách việc con (subtasks) tạm thời bên trong Modal Thêm/Sửa công việc
+    function renderModalSubtasksEditor() {
+      const wrap = document.getElementById('todo-subtasks-editor');
+      if (!wrap) return;
+      if (modalSubtasksDraft.length === 0) {
+        wrap.innerHTML = `<p class="text-[11px] text-slate-400">Chưa có bước nhỏ nào.</p>`;
+        return;
+      }
+      wrap.innerHTML = modalSubtasksDraft.map((st, idx) => `
+        <div class="flex items-center justify-between gap-2 bg-white rounded-lg border border-slate-200 px-2.5 py-1.5">
+          <label class="flex items-center gap-2 min-w-0 flex-1 cursor-pointer">
+            <input type="checkbox" data-draft-subtask-toggle="${idx}" ${st.done ? 'checked' : ''} class="w-3.5 h-3.5 accent-emerald-600 shrink-0" />
+            <span class="text-xs truncate ${st.done ? 'line-through text-slate-400' : 'text-slate-700'}">${escapeHtml(st.title)}</span>
+          </label>
+          <button type="button" data-draft-subtask-remove="${idx}" class="text-slate-400 hover:text-rose-600 text-xs font-bold px-1 shrink-0" title="Xóa bước nhỏ">×</button>
+        </div>
+      `).join('');
+    }
+
+    // Mở Modal Thêm hoặc Chỉnh sửa công việc (cho phép truyền sẵn ngày hạn hoặc khung giờ mặc định)
+    function openTodoModal(todoId = null, defaults = {}) {
+      const modal = document.getElementById('todo-modal');
+      const titleEl = document.getElementById('todo-modal-title');
+      const deleteBtn = document.getElementById('btn-delete-todo-modal');
+
+      if (todoId) {
+        const t = getTodosList().find((item) => item.id === todoId);
+        if (!t) return;
+        titleEl.textContent = 'Chỉnh sửa công việc';
+        document.getElementById('todo-id-input').value = t.id;
+        document.getElementById('todo-title-input').value = t.title;
+        document.getElementById('todo-date-input').value = t.dueDate || '';
+        document.getElementById('todo-priority-input').value = t.priority || 'medium';
+        document.getElementById('todo-time-input').value = t.timeOfDay || 'anytime';
+        document.getElementById('todo-tag-input').value = t.tag || 'personal';
+        document.getElementById('todo-mit-input').checked = Boolean(t.isMIT);
+        document.getElementById('todo-note-input').value = t.note || '';
+        modalSubtasksDraft = Array.isArray(t.subtasks) ? t.subtasks.map((s) => ({ ...s })) : [];
+        deleteBtn.classList.remove('hidden');
+      } else {
+        titleEl.textContent = 'Thêm việc cần làm';
+        document.getElementById('todo-form').reset();
+        document.getElementById('todo-id-input').value = '';
+        document.getElementById('todo-date-input').value = defaults.dueDate !== undefined ? (defaults.dueDate || '') : todayKey;
+        document.getElementById('todo-priority-input').value = 'medium';
+        document.getElementById('todo-time-input').value = defaults.timeOfDay || 'anytime';
+        document.getElementById('todo-tag-input').value = defaults.tag && defaults.tag !== 'all' ? defaults.tag : 'personal';
+        document.getElementById('todo-mit-input').checked = false;
+        document.getElementById('todo-note-input').value = '';
+        modalSubtasksDraft = [];
+        deleteBtn.classList.add('hidden');
+      }
+
+      document.getElementById('todo-subtask-new-input').value = '';
+      renderModalSubtasksEditor();
+      modal.classList.remove('hidden');
+      refreshIcons();
+    }
+
+    function closeTodoModal() {
+      document.getElementById('todo-modal').classList.add('hidden');
+    }
+
+    // Xuất toàn bộ danh sách Việc cần làm ra file CSV (có UTF-8 BOM để mở tiếng Việt chuẩn trên Excel)
+    function exportCSVTodos() {
+      const header = ['Công việc', 'Trạng thái', 'Ngày hạn', 'Khung giờ', 'Ưu tiên', 'Nhãn', 'Top 3 MIT', 'Việc con', 'Ngày hoàn thành', 'Ghi chú'];
+      const rows = [header.map(csvCell).join(',')];
+
+      sortTodos(getTodosList()).forEach((t) => {
+        const prio = (TODO_PRIORITIES[t.priority] || TODO_PRIORITIES.medium).label;
+        const tag = (TODO_TAGS[t.tag] || TODO_TAGS.personal).label;
+        const subs = Array.isArray(t.subtasks) ? t.subtasks : [];
+        const subText = subs.length > 0
+          ? `${subs.filter((s) => s.done).length}/${subs.length} (${subs.map((s) => `${s.done ? '[x]' : '[ ]'} ${s.title}`).join('; ')})`
+          : '';
+        rows.push([
+          t.title,
+          t.done ? 'Hoàn thành' : 'Chưa xong',
+          t.dueDate ? formatDateViShort(t.dueDate) : 'Hộp chờ',
+          TIME_LABELS[t.timeOfDay] || 'Cả ngày',
+          prio,
+          tag,
+          t.isMIT ? 'Có' : '',
+          subText,
+          t.completedAt ? formatDateViShort(t.completedAt) : '',
+          t.note || ''
+        ].map(csvCell).join(','));
+      });
+
+      const bom = '\uFEFF';
+      downloadTextFile(`habit-tracker-viec-can-lam-${todayKey}.csv`, bom + rows.join('\n'), 'text/csv;charset=utf-8');
+      showToast('Đã xuất file CSV Việc cần làm');
+    }
+
     function updateStorageInfo() {
       const infoEl = document.getElementById('storage-info');
       if (!infoEl) return;
       const totalEntries = Object.values(appData.logs).reduce((acc, obj) => acc + Object.keys(obj || {}).length, 0);
+      const totalTodos = getTodosList().length;
       const sizeKb = (new Blob([JSON.stringify(appData)]).size / 1024).toFixed(1);
-      infoEl.textContent = `Đã lưu cục bộ: ${appData.habits.length} thói quen · ${totalEntries} bản ghi check-in · ~${sizeKb} KB`;
+      infoEl.textContent = `Đã lưu cục bộ: ${appData.habits.length} thói quen · ${totalEntries} bản ghi check-in · ${totalTodos} việc cần làm · ~${sizeKb} KB`;
     }
 
     /* =====================================================================
@@ -1472,6 +2318,7 @@
       uiState.activeTab = tabName;
       const views = {
         today: { el: 'view-today', title: 'Hôm nay', sub: formatDateViLong(parseDateKey(uiState.selectedTodayKey)) },
+        todos: { el: 'view-todos', title: 'Việc cần làm', sub: 'Quản lý To-Do · Top 3 MIT · Hộp chờ' },
         report: { el: 'view-report', title: 'Báo cáo thói quen', sub: 'Theo dõi mục tiêu theo Tuần · Tháng · Năm' },
         calendar: { el: 'view-calendar', title: 'Lịch & Thống kê', sub: 'Tổng quan lịch sử và chuỗi duy trì' },
         settings: { el: 'view-settings', title: 'Dữ liệu & Cài đặt', sub: 'Lưu trữ cục bộ · Sao lưu JSON / CSV' }
@@ -1501,6 +2348,8 @@
       if (uiState.activeTab === 'today') {
         document.getElementById('header-subtitle').textContent = formatDateViLong(parseDateKey(uiState.selectedTodayKey));
         renderTodayTab();
+      } else if (uiState.activeTab === 'todos') {
+        renderTodosTab();
       } else if (uiState.activeTab === 'report') {
         renderReportTab();
       } else if (uiState.activeTab === 'calendar') {
@@ -1637,15 +2486,17 @@
             showToast('File JSON không đúng định dạng HabitTrack.');
             return;
           }
+          // Giữ tương thích ngược: bản sao lưu cũ không có trường todos sẽ tự khởi tạo mảng rỗng
           appData = {
             isDemo: false,
             lastUpdated: new Date().toISOString(),
             habits: imported.habits,
-            logs: imported.logs
+            logs: imported.logs,
+            todos: Array.isArray(imported.todos) ? imported.todos : []
           };
           saveToStorage();
           renderAll();
-          showToast(`Đã khôi phục ${appData.habits.length} thói quen từ file JSON!`);
+          showToast(`Đã khôi phục ${appData.habits.length} thói quen và ${appData.todos.length} việc làm!`);
         } catch (err) {
           showToast('Lỗi đọc file JSON. Vui lòng kiểm tra lại file.');
         }
@@ -1719,8 +2570,19 @@
         btn.addEventListener('click', () => switchTab(btn.dataset.tab));
       });
 
-      // Nút mở modal Thêm thói quen
-      document.getElementById('btn-open-add-habit').addEventListener('click', () => openHabitModal(null));
+      // Nút "+ Thêm" trên Header thông minh theo ngữ cảnh: đang ở tab Việc làm thì mở Modal Thêm việc, các tab khác mở Modal Thêm thói quen
+      document.getElementById('btn-open-add-habit').addEventListener('click', () => {
+        if (uiState.activeTab === 'todos') {
+          const defaultDate = uiState.todoFilter === 'inbox'
+            ? null
+            : uiState.todoFilter === 'upcoming'
+              ? toDateKey(addDays(todayDate, 1))
+              : todayKey;
+          openTodoModal(null, { dueDate: defaultDate, tag: uiState.todoTagFilter });
+        } else {
+          openHabitModal(null);
+        }
+      });
       document.getElementById('btn-settings-add-habit').addEventListener('click', () => openHabitModal(null));
       document.getElementById('btn-close-habit-modal').addEventListener('click', closeHabitModal);
       document.getElementById('btn-cancel-habit-modal').addEventListener('click', closeHabitModal);
@@ -1809,6 +2671,8 @@
             appData.isDemo = false;
             appData.logs = {};
             appData.habits.forEach((h) => { appData.logs[h.id] = {}; });
+            // Xóa luôn các việc mẫu minh họa khi người dùng chọn Bắt đầu dữ liệu thật
+            appData.todos = [];
             saveToStorage();
             renderAll();
             showToast('Đã xóa lịch sử mẫu — Chúc bạn duy trì thói quen tốt!');
@@ -2044,6 +2908,226 @@
       document.getElementById('btn-quick-csv-log').addEventListener('click', () => {
         exportModal.classList.add('hidden');
         exportCSVLog();
+      });
+
+      // --- SỰ KIỆN XUẤT CSV VIỆC CẦN LÀM ---
+      document.getElementById('btn-export-csv-todos').addEventListener('click', exportCSVTodos);
+      document.getElementById('btn-quick-csv-todos').addEventListener('click', () => {
+        exportModal.classList.add('hidden');
+        exportCSVTodos();
+      });
+
+      // --- SỰ KIỆN KHỐI TO-DO TRONG TAB HÔM NAY ---
+      document.getElementById('btn-today-open-todos-tab').addEventListener('click', () => switchTab('todos'));
+      document.getElementById('btn-today-rollover').addEventListener('click', rolloverOverdueTodos);
+      document.getElementById('today-todo-quick-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const input = document.getElementById('today-todo-quick-input');
+        const defaultTime = uiState.todayFilter !== 'all' ? uiState.todayFilter : 'anytime';
+        if (addQuickTodo(input.value, uiState.selectedTodayKey, defaultTime, 'personal')) {
+          input.value = '';
+        }
+      });
+      document.getElementById('btn-today-todo-detail').addEventListener('click', () => {
+        const defaultTime = uiState.todayFilter !== 'all' ? uiState.todayFilter : 'anytime';
+        openTodoModal(null, { dueDate: uiState.selectedTodayKey, timeOfDay: defaultTime });
+      });
+
+      // --- SỰ KIỆN TAB VIỆC LÀM (TO-DO) ---
+      document.getElementById('btn-todos-rollover').addEventListener('click', rolloverOverdueTodos);
+      document.getElementById('todos-quick-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const input = document.getElementById('todos-quick-input');
+        const targetDate = uiState.todoFilter === 'inbox'
+          ? null
+          : uiState.todoFilter === 'upcoming'
+            ? toDateKey(addDays(todayDate, 1))
+            : todayKey;
+        const targetTag = uiState.todoTagFilter !== 'all' ? uiState.todoTagFilter : 'personal';
+        if (addQuickTodo(input.value, targetDate, 'anytime', targetTag)) {
+          input.value = '';
+        }
+      });
+      document.getElementById('btn-todos-open-detail').addEventListener('click', () => {
+        const targetDate = uiState.todoFilter === 'inbox'
+          ? null
+          : uiState.todoFilter === 'upcoming'
+            ? toDateKey(addDays(todayDate, 1))
+            : todayKey;
+        openTodoModal(null, { dueDate: targetDate, tag: uiState.todoTagFilter });
+      });
+
+      document.getElementById('todos-status-filters').addEventListener('click', (e) => {
+        const btn = e.target.closest('.todo-status-btn');
+        if (!btn) return;
+        uiState.todoFilter = btn.dataset.todoFilter;
+        renderTodosTab();
+        refreshIcons();
+      });
+
+      document.getElementById('todos-tag-filters').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-todo-tag]');
+        if (!btn) return;
+        uiState.todoTagFilter = btn.dataset.todoTag;
+        renderTodosTab();
+        refreshIcons();
+      });
+
+      // Ủy quyền sự kiện (Event Delegation) dùng chung cho các thao tác trên thẻ To-Do ở cả 3 khu vực
+      function handleTodoContainerClick(e) {
+        const actionEl = e.target.closest('[data-todo-action]');
+        if (!actionEl) return;
+        const action = actionEl.dataset.todoAction;
+        const todoId = actionEl.dataset.todoId;
+        if (!todoId) return;
+
+        if (action === 'toggle-todo') {
+          toggleTodoDone(todoId);
+        } else if (action === 'edit-todo') {
+          openTodoModal(todoId);
+        } else if (action === 'toggle-mit') {
+          toggleTodoMIT(todoId);
+        } else if (action === 'toggle-subtask') {
+          toggleTodoSubtask(todoId, actionEl.dataset.subtaskId);
+        }
+      }
+      document.getElementById('today-todo-list').addEventListener('click', handleTodoContainerClick);
+      document.getElementById('todos-list').addEventListener('click', handleTodoContainerClick);
+      document.getElementById('todos-mit-list').addEventListener('click', handleTodoContainerClick);
+
+      // --- SỰ KIỆN MODAL THÊM / SỬA VIỆC CẦN LÀM ---
+      document.getElementById('btn-close-todo-modal').addEventListener('click', closeTodoModal);
+      document.getElementById('btn-cancel-todo-modal').addEventListener('click', closeTodoModal);
+
+      // 3 nút chọn nhanh ngày hạn trong Modal (Hôm nay / Ngày mai / Hộp chờ)
+      document.querySelectorAll('[data-todo-quick-date]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const mode = btn.dataset.todoQuickDate;
+          const dateInput = document.getElementById('todo-date-input');
+          if (mode === 'today') dateInput.value = todayKey;
+          else if (mode === 'tomorrow') dateInput.value = toDateKey(addDays(todayDate, 1));
+          else dateInput.value = '';
+        });
+      });
+
+      // Thêm bước nhỏ (Subtask) trong Modal
+      function pushDraftSubtask() {
+        const input = document.getElementById('todo-subtask-new-input');
+        const text = input.value.trim();
+        if (!text) return;
+        modalSubtasksDraft.push({
+          id: 'st_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+          title: text,
+          done: false
+        });
+        input.value = '';
+        renderModalSubtasksEditor();
+      }
+      document.getElementById('btn-add-subtask-item').addEventListener('click', pushDraftSubtask);
+      document.getElementById('todo-subtask-new-input').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          pushDraftSubtask();
+        }
+      });
+
+      // Đánh dấu hoặc xóa bước nhỏ trong Modal
+      document.getElementById('todo-subtasks-editor').addEventListener('click', (e) => {
+        const rmBtn = e.target.closest('[data-draft-subtask-remove]');
+        if (rmBtn) {
+          const idx = Number(rmBtn.dataset.draftSubtaskRemove);
+          modalSubtasksDraft.splice(idx, 1);
+          renderModalSubtasksEditor();
+        }
+      });
+      document.getElementById('todo-subtasks-editor').addEventListener('change', (e) => {
+        const chk = e.target.closest('[data-draft-subtask-toggle]');
+        if (chk) {
+          const idx = Number(chk.dataset.draftSubtaskToggle);
+          if (modalSubtasksDraft[idx]) {
+            modalSubtasksDraft[idx].done = chk.checked;
+            renderModalSubtasksEditor();
+          }
+        }
+      });
+
+      // Lưu form Thêm / Sửa công việc
+      document.getElementById('todo-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const id = document.getElementById('todo-id-input').value;
+        const title = document.getElementById('todo-title-input').value.trim();
+        if (!title) return;
+
+        // Nếu người dùng đang gõ dở bước nhỏ mà quên bấm "+ Thêm", tự lưu kèm vào danh sách
+        const pendingSub = document.getElementById('todo-subtask-new-input').value.trim();
+        if (pendingSub) {
+          modalSubtasksDraft.push({ id: 'st_' + Date.now(), title: pendingSub, done: false });
+        }
+
+        let dueDate = document.getElementById('todo-date-input').value || null;
+        let isMIT = document.getElementById('todo-mit-input').checked;
+
+        // Kiểm tra giới hạn tối đa 3 việc MIT mỗi ngày
+        if (isMIT) {
+          const mitDate = dueDate || todayKey;
+          if (countMITForDate(mitDate, id || null) >= 3) {
+            showToast('Ngày này đã đủ 3 việc quan trọng (MIT) — tạm lưu ở chế độ thường');
+            isMIT = false;
+          } else if (!dueDate) {
+            dueDate = todayKey;
+          }
+        }
+
+        const payload = {
+          title,
+          dueDate,
+          priority: document.getElementById('todo-priority-input').value || 'medium',
+          timeOfDay: document.getElementById('todo-time-input').value || 'anytime',
+          tag: document.getElementById('todo-tag-input').value || 'personal',
+          isMIT,
+          note: document.getElementById('todo-note-input').value.trim(),
+          subtasks: modalSubtasksDraft.map((s) => ({ ...s }))
+        };
+
+        if (id) {
+          const idx = getTodosList().findIndex((t) => t.id === id);
+          if (idx !== -1) {
+            appData.todos[idx] = { ...appData.todos[idx], ...payload };
+          }
+          showToast('Đã cập nhật công việc');
+        } else {
+          getTodosList().unshift({
+            id: 't_' + Date.now(),
+            done: false,
+            completedAt: null,
+            createdAt: todayKey,
+            ...payload
+          });
+          showToast('Đã thêm công việc mới');
+        }
+
+        appData.isDemo = false;
+        saveToStorage();
+        closeTodoModal();
+        renderAll();
+      });
+
+      // Xóa công việc từ Modal (có hộp thoại xác nhận)
+      document.getElementById('btn-delete-todo-modal').addEventListener('click', () => {
+        const id = document.getElementById('todo-id-input').value;
+        const t = getTodosList().find((item) => item.id === id);
+        if (!t) return;
+        closeTodoModal();
+        openConfirmModal(
+          'Xóa công việc?',
+          `Bạn có chắc muốn xóa "${t.title}" không?`,
+          () => {
+            appData.todos = getTodosList().filter((item) => item.id !== id);
+            saveToStorage();
+            renderAll();
+            showToast('Đã xóa công việc');
+          }
+        );
       });
     }
 
