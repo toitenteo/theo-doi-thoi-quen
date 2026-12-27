@@ -126,6 +126,8 @@ export interface PeriodicReview {
   nextFocus: string;
   migratedCount: number;
   cancelledCount: number;
+  aiFeedback?: string;
+  aiFeedbackAt?: string | null;
   updatedAt: string;
   deletedAt?: string | null;
 }

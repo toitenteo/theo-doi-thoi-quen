@@ -427,6 +427,8 @@ export async function upsertReview(input: {
   nextFocus: string;
   migratedCount?: number;
   cancelledCount?: number;
+  aiFeedback?: string;
+  aiFeedbackAt?: string | null;
 }): Promise<PeriodicReview> {
   const id = `${input.periodType}::${input.periodKey}`;
   const existing = await db.reviews.get(id);
@@ -441,6 +443,8 @@ export async function upsertReview(input: {
     nextFocus: input.nextFocus,
     migratedCount: input.migratedCount ?? existing?.migratedCount ?? 0,
     cancelledCount: input.cancelledCount ?? existing?.cancelledCount ?? 0,
+    aiFeedback: input.aiFeedback !== undefined ? input.aiFeedback : existing?.aiFeedback,
+    aiFeedbackAt: input.aiFeedbackAt !== undefined ? input.aiFeedbackAt : existing?.aiFeedbackAt,
     updatedAt: nowIso(),
     deletedAt: null,
   };

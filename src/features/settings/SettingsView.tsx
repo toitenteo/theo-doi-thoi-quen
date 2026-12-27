@@ -13,6 +13,7 @@ import {
   RefreshCw,
   RotateCcw,
   ShieldCheck,
+  Sparkles,
   Sun,
   Trash2,
   Upload,
@@ -31,6 +32,12 @@ import {
   syncManager,
   type SyncStatusSnapshot,
 } from '../../sync/syncManager';
+import {
+  AI_PROVIDER_PRESETS,
+  loadAiConfig,
+  saveAiConfig,
+  type AiProviderId,
+} from '../../utils/aiCoach';
 import {
   exportEntriesCSV,
   exportFullBackupJSON,
@@ -62,6 +69,17 @@ export function SettingsView({
 
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
+
+  // BYOK AI Review Coach config (stored locally only)
+  const existingAi = loadAiConfig();
+  const [aiProvider, setAiProvider] = useState<AiProviderId>(existingAi?.provider ?? 'deepseek');
+  const [aiModel, setAiModel] = useState(
+    existingAi?.model ?? AI_PROVIDER_PRESETS.deepseek.defaultModel
+  );
+  const [aiKey, setAiKey] = useState(existingAi?.apiKey ?? '');
+  const [aiCustomEndpoint, setAiCustomEndpoint] = useState(existingAi?.customEndpoint ?? '');
+  const [showAiKey, setShowAiKey] = useState(false);
+  const [aiSaved, setAiSaved] = useState(Boolean(existingAi?.apiKey));
 
   // QR quick transfer to phone
   const [showQr, setShowQr] = useState(false);
@@ -389,7 +407,155 @@ export function SettingsView({
         )}
       </section>
 
-      {/* 2. Appearance */}
+      {/* 2. AI Review Coach (BYOK — local only) */}
+      <section className="paper-card stack-sm">
+        <div className="row-between" style={{ flexWrap: 'wrap' }}>
+          <div>
+            <h3 className="section-title" style={{ fontSize: 15 }}>
+              <Sparkles size={15} /> AI Nhận xét định kỳ (BYOK)
+            </h3>
+            <p style={{ margin: '3px 0 0', fontSize: 12.5, color: 'var(--ink-secondary)' }}>
+              Tự nhập API Key để AI phân tích thói quen, việc dời nhiều lần và gợi ý trọng tâm ở mục{' '}
+              <strong>Plan → Review &amp; Migration</strong>.
+            </p>
+          </div>
+          <span className="pill">
+            <span className={`sync-dot ${aiSaved ? 'synced' : 'unconfigured'}`} />
+            {aiSaved ? `${AI_PROVIDER_PRESETS[aiProvider].label} · Đã lưu` : 'Chưa cấu hình'}
+          </span>
+        </div>
+
+        <form
+          className="stack-sm"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!aiKey.trim()) {
+              onToast('Vui lòng nhập API Key trước khi lưu');
+              return;
+            }
+            if (aiProvider === 'custom' && !aiCustomEndpoint.trim()) {
+              onToast('Vui lòng nhập Endpoint URL cho nhà cung cấp Custom');
+              return;
+            }
+            saveAiConfig({
+              provider: aiProvider,
+              apiKey: aiKey.trim(),
+              model: aiModel.trim() || AI_PROVIDER_PRESETS[aiProvider].defaultModel,
+              customEndpoint: aiCustomEndpoint.trim(),
+            });
+            setAiSaved(true);
+            onToast(`Đã lưu cấu hình AI (${AI_PROVIDER_PRESETS[aiProvider].label})`);
+          }}
+        >
+          <div className="form-grid-2">
+            <div>
+              <label className="field-label" htmlFor="ai-provider">
+                Nhà cung cấp AI
+              </label>
+              <select
+                id="ai-provider"
+                className="select"
+                value={aiProvider}
+                onChange={(e) => {
+                  const next = e.target.value as AiProviderId;
+                  setAiProvider(next);
+                  setAiModel(AI_PROVIDER_PRESETS[next].defaultModel);
+                }}
+              >
+                {Object.values(AI_PROVIDER_PRESETS).map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="field-label" htmlFor="ai-model">
+                Model
+              </label>
+              <input
+                id="ai-model"
+                className="input mono"
+                list="ai-model-suggestions"
+                value={aiModel}
+                onChange={(e) => setAiModel(e.target.value)}
+                placeholder={AI_PROVIDER_PRESETS[aiProvider].defaultModel}
+              />
+              <datalist id="ai-model-suggestions">
+                {AI_PROVIDER_PRESETS[aiProvider].suggestedModels.map((m) => (
+                  <option key={m} value={m} />
+                ))}
+              </datalist>
+            </div>
+          </div>
+
+          {aiProvider === 'custom' && (
+            <div>
+              <label className="field-label" htmlFor="ai-endpoint">
+                Endpoint URL (chuẩn OpenAI `/chat/completions`)
+              </label>
+              <input
+                id="ai-endpoint"
+                className="input mono"
+                value={aiCustomEndpoint}
+                onChange={(e) => setAiCustomEndpoint(e.target.value)}
+                placeholder="https://api.example.com/v1/chat/completions"
+              />
+            </div>
+          )}
+
+          <div>
+            <label className="field-label" htmlFor="ai-key">
+              API Key ({AI_PROVIDER_PRESETS[aiProvider].label})
+            </label>
+            <div className="row-gap">
+              <input
+                id="ai-key"
+                type={showAiKey ? 'text' : 'password'}
+                className="input mono"
+                value={aiKey}
+                onChange={(e) => setAiKey(e.target.value)}
+                placeholder={AI_PROVIDER_PRESETS[aiProvider].keyPlaceholder}
+                autoComplete="off"
+              />
+              <button
+                type="button"
+                className="btn btn-icon"
+                onClick={() => setShowAiKey((v) => !v)}
+                aria-label="Hiện/ẩn API Key"
+              >
+                {showAiKey ? <EyeOff size={14} /> : <Eye size={14} />}
+              </button>
+            </div>
+            <p style={{ margin: '4px 0 0', fontSize: 11.5, color: 'var(--ink-muted)' }}>
+              API Key chỉ lưu cục bộ trên trình duyệt này, không bao giờ đồng bộ lên GitHub.
+            </p>
+          </div>
+
+          <div className="row-between" style={{ paddingTop: 2 }}>
+            <button type="submit" className="btn btn-primary btn-sm">
+              Lưu cấu hình AI
+            </button>
+            {aiSaved && (
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                onClick={() => {
+                  saveAiConfig(null);
+                  setAiKey('');
+                  setAiSaved(false);
+                  onToast('Đã xóa API Key khỏi thiết bị này');
+                }}
+              >
+                Xóa API Key
+              </button>
+            )}
+          </div>
+        </form>
+      </section>
+
+      {/* 3. Appearance */}
       <section className="paper-card row-between">
         <div>
           <h3 className="section-title" style={{ fontSize: 15 }}>

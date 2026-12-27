@@ -231,3 +231,68 @@ describe('Legacy v1 Data Migration', () => {
     await testDb.delete();
   });
 });
+
+describe('AI Review Coach Prompt Builder', () => {
+  it('includes DeepSeek preset and summarizes habits, delayed tasks, goals, and reflection', async () => {
+    const { AI_PROVIDER_PRESETS, buildReviewPrompt } = await import('../utils/aiCoach');
+    expect(AI_PROVIDER_PRESETS.deepseek.endpoint).toBe('https://api.deepseek.com/chat/completions');
+    expect(AI_PROVIDER_PRESETS.deepseek.defaultModel).toBe('deepseek-chat');
+
+    const prompt = buildReviewPrompt({
+      periodType: 'week',
+      periodKey: '2026-W52',
+      referenceDateKey: '2026-12-27',
+      habits: [
+        {
+          id: 'h1',
+          name: 'Đọc sách',
+          subtitle: '30 trang',
+          type: 'counter',
+          target: 30,
+          step: 10,
+          unit: 'trang',
+          color: 'coral',
+          timeOfDay: 'evening',
+          frequency: { type: 'daily' },
+          archived: false,
+          sortOrder: 0,
+          createdAt: '2026-01-01',
+          updatedAt: '2026-12-27T00:00:00Z',
+        },
+      ],
+      habitLogs: [],
+      logLookup: { h1: { '2026-12-27': 30 } },
+      entries: [
+        {
+          id: 'e1',
+          type: 'task',
+          title: 'Dọn dẹp tủ sách',
+          note: '',
+          dateKey: '2026-12-26',
+          monthKey: '2026-12',
+          timeOfDay: 'anytime',
+          status: 'open',
+          priority: 'medium',
+          isMIT: false,
+          tag: 'personal',
+          subtasks: [],
+          migrationCount: 4,
+          createdAt: '2026-12-20',
+          updatedAt: '2026-12-26T00:00:00Z',
+        },
+      ],
+      goals: [],
+      keyResults: [],
+      wins: 'Duy trì đọc sách đều',
+      lessons: 'Ngủ hơi muộn cuối tuần',
+      nextFocus: 'Ngủ trước 23h',
+    });
+
+    expect(prompt).toContain('Tuần 2026-W52');
+    expect(prompt).toContain('Đọc sách');
+    expect(prompt).toContain('Dọn dẹp tủ sách');
+    expect(prompt).toContain('4 lần');
+    expect(prompt).toContain('Duy trì đọc sách đều');
+  });
+});
+
