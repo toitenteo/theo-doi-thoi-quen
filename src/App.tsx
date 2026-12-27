@@ -366,13 +366,17 @@ export function App() {
               {activeTab === 'plan' && (
                 <PlanView
                   habits={habits}
+                  habitLogs={habitLogs}
                   logLookup={logLookup}
                   entries={entries}
+                  goals={goals}
+                  keyResults={keyResults}
                   reviews={reviews}
                   onJumpToDaily={(dateKey) => {
                     setSelectedDateKey(dateKey);
                     setActiveTab('daily');
                   }}
+                  onOpenSettings={() => setActiveTab('settings')}
                   onOpenEntryModal={(entry, defaults) =>
                     setEntryModalState({ open: true, entry, defaults })
                   }

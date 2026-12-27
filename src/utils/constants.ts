@@ -95,3 +95,4 @@ export type PriorityLevel = keyof typeof PRIORITIES;
 export const LEGACY_STORAGE_KEY = 'habittrack_local_v1';
 export const SYNC_CONFIG_STORAGE_KEY = 'bujohabit_github_sync_v2';
 export const THEME_STORAGE_KEY = 'bujohabit_theme_v2';
+export const AI_CONFIG_STORAGE_KEY = 'bujohabit_ai_config_v2';

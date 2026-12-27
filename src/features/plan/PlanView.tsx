@@ -4,10 +4,12 @@ import {
   Calendar,
   ChevronLeft,
   ChevronRight,
+  Copy,
   Inbox,
   Plus,
   RefreshCw,
   Save,
+  Sparkles,
 } from 'lucide-react';
 import { getBulletColor, getBulletGlyph } from '../../components/BulletGlyph';
 import {
@@ -18,7 +20,21 @@ import {
   upsertReview,
 } from '../../db/actions';
 import { getDailyOverallPct, type LogLookup } from '../../db/calculations';
-import type { EntryType, Habit, JournalEntry, PeriodicReview } from '../../db/schema';
+import type {
+  EntryType,
+  GoalObjective,
+  Habit,
+  HabitLog,
+  JournalEntry,
+  KeyResult,
+  PeriodicReview,
+} from '../../db/schema';
+import {
+  AI_PROVIDER_PRESETS,
+  buildReviewPrompt,
+  loadAiConfig,
+  requestAiReview,
+} from '../../utils/aiCoach';
 import {
   addDays,
   addDaysToKey,
@@ -29,6 +45,7 @@ import {
   formatMonthVi,
   getMondayOfWeek,
   getMonthGridDays,
+  nowIso,
   parseDateKey,
   toDateKey,
   todayKey,
@@ -40,10 +57,14 @@ type PlanSubTab = 'weekly' | 'monthly' | 'future' | 'review';
 
 interface PlanViewProps {
   habits: Habit[];
+  habitLogs: HabitLog[];
   logLookup: LogLookup;
   entries: JournalEntry[];
+  goals: GoalObjective[];
+  keyResults: KeyResult[];
   reviews: PeriodicReview[];
   onJumpToDaily: (dateKey: string) => void;
+  onOpenSettings: () => void;
   onOpenEntryModal: (
     entry: JournalEntry | null,
     defaults?: {
@@ -57,10 +78,14 @@ interface PlanViewProps {
 
 export function PlanView({
   habits,
+  habitLogs,
   logLookup,
   entries,
+  goals,
+  keyResults,
   reviews,
   onJumpToDaily,
+  onOpenSettings,
   onOpenEntryModal,
   onToast,
 }: PlanViewProps) {
@@ -106,11 +131,14 @@ export function PlanView({
   const [wins, setWins] = useState('');
   const [lessons, setLessons] = useState('');
   const [nextFocus, setNextFocus] = useState('');
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
 
   useEffect(() => {
     setWins(existingReview?.wins ?? '');
     setLessons(existingReview?.lessons ?? '');
     setNextFocus(existingReview?.nextFocus ?? '');
+    setAiError(null);
   }, [existingReview, reviewPeriodType, currentReviewKey]);
 
   const migrationCandidates = useMemo(() => {
@@ -727,6 +755,141 @@ export function PlanView({
               </div>
             </div>
           </div>
+
+          {/* Bước 3: AI Nhận xét định kỳ */}
+          {(() => {
+            const aiCfg = loadAiConfig();
+            const promptText = buildReviewPrompt({
+              periodType: reviewPeriodType,
+              periodKey: currentReviewKey,
+              referenceDateKey: today,
+              habits,
+              habitLogs,
+              logLookup,
+              entries,
+              goals,
+              keyResults,
+              wins,
+              lessons,
+              nextFocus,
+            });
+
+            const handleRunAiReview = async () => {
+              if (!aiCfg) {
+                onToast('Vui lòng nhập API Key (DeepSeek / OpenAI / Gemini...) ở tab Cài đặt');
+                onOpenSettings();
+                return;
+              }
+              setAiLoading(true);
+              setAiError(null);
+              try {
+                const feedback = await requestAiReview(aiCfg, promptText);
+                await upsertReview({
+                  periodType: reviewPeriodType,
+                  periodKey: currentReviewKey,
+                  wins,
+                  lessons,
+                  nextFocus,
+                  aiFeedback: feedback,
+                  aiFeedbackAt: nowIso(),
+                });
+                onToast('AI đã hoàn tất nhận xét và lưu vào tổng kết');
+              } catch (err) {
+                const msg = err instanceof Error ? err.message : 'Không thể gọi AI nhận xét';
+                setAiError(msg);
+              } finally {
+                setAiLoading(false);
+              }
+            };
+
+            const handleCopyPrompt = async () => {
+              try {
+                await navigator.clipboard.writeText(promptText);
+                onToast('Đã copy prompt tổng kết kỳ này');
+              } catch {
+                onToast('Trình duyệt không cho phép copy tự động');
+              }
+            };
+
+            return (
+              <div className="paper-card stack-sm">
+                <div className="row-between" style={{ flexWrap: 'wrap' }}>
+                  <h3 className="section-title">
+                    <Sparkles size={15} color="var(--accent-terracotta)" /> Bước 3: AI Nhận xét &amp; Gợi ý
+                  </h3>
+                  {aiCfg ? (
+                    <span className="pill mono">
+                      {AI_PROVIDER_PRESETS[aiCfg.provider].label} · {aiCfg.model}
+                    </span>
+                  ) : (
+                    <button type="button" className="btn btn-sm" onClick={onOpenSettings}>
+                      Cấu hình API Key
+                    </button>
+                  )}
+                </div>
+
+                <p style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-secondary)' }}>
+                  AI sẽ đọc số liệu thói quen, việc hoàn thành / bị dời nhiều lần, tiến độ OKR và 3 dòng phản tư phía
+                  trên để đưa ra nhận xét gọn gàng cho kỳ này.
+                </p>
+
+                <div className="row-gap" style={{ flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={aiLoading}
+                    onClick={() => void handleRunAiReview()}
+                  >
+                    <Sparkles size={14} />
+                    {aiLoading
+                      ? 'Đang phân tích dữ liệu...'
+                      : existingReview?.aiFeedback
+                        ? 'Nhờ AI nhận xét lại'
+                        : 'Nhờ AI nhận xét kỳ này'}
+                  </button>
+                  <button type="button" className="btn btn-sm" onClick={() => void handleCopyPrompt()}>
+                    <Copy size={13} /> Copy Prompt
+                  </button>
+                </div>
+
+                {aiError && (
+                  <div
+                    className="paper-card-subtle"
+                    style={{
+                      padding: '8px 10px',
+                      fontSize: 12,
+                      color: 'var(--accent-danger)',
+                      background: 'var(--bg-accent-soft)',
+                    }}
+                  >
+                    {aiError}
+                  </div>
+                )}
+
+                {existingReview?.aiFeedback && (
+                  <div
+                    className="paper-card-subtle"
+                    style={{
+                      padding: 14,
+                      fontSize: 13,
+                      lineHeight: 1.65,
+                      whiteSpace: 'pre-wrap',
+                    }}
+                  >
+                    {existingReview.aiFeedback}
+                    {existingReview.aiFeedbackAt && (
+                      <div
+                        className="mono"
+                        style={{ marginTop: 10, fontSize: 11, color: 'var(--ink-muted)' }}
+                      >
+                        Cập nhật lúc {new Date(existingReview.aiFeedbackAt).toLocaleString('vi-VN')}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </div>
       )}
     </div>
