@@ -13,7 +13,12 @@ import {
 } from '../db/schema';
 import { SYNC_CONFIG_STORAGE_KEY } from '../utils/constants';
 import { nowIso } from '../utils/date';
-import { GitHubSyncProvider, type GitHubSyncConfig, type RemoteCommitSummary } from './githubProvider';
+import {
+  GitHubSyncProvider,
+  type GitHubSyncConfig,
+  type RemoteCommitSummary,
+  type SyncProvider,
+} from './githubProvider';
 import {
   mergeRecordsLWW,
   type EntriesShardPayload,
@@ -23,6 +28,14 @@ import {
   type ManifestPayload,
   type ReviewsShardPayload,
 } from './mergeEngine';
+
+export function isFastForwardConflictError(err: unknown): boolean {
+  return (
+    err instanceof Error &&
+    /422/i.test(err.message) &&
+    /(fast[- ]?forward|reference update failed)/i.test(err.message)
+  );
+}
 
 export type SyncStatusPhase = 'unconfigured' | 'idle' | 'syncing' | 'synced' | 'error';
 
@@ -145,6 +158,8 @@ class SyncManager {
   private subscribers = new Set<(s: SyncStatusSnapshot) => void>();
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
   private isRunning = false;
+  private activeSyncPromise: Promise<boolean> | null = null;
+  private localChangeSeq = 0;
   private initialized = false;
 
   init(): void {
@@ -160,7 +175,7 @@ class SyncManager {
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {
           const cfg = loadGitHubConfig();
-          if (cfg?.autoSync && navigator.onLine) {
+          if (cfg?.autoSync && navigator.onLine !== false) {
             void this.syncNow('pull-and-push');
           }
         }
@@ -186,8 +201,9 @@ class SyncManager {
       return;
     }
     void db.syncState.get('github').then((st) => {
+      if (this.isRunning) return;
       this.emit({
-        phase: st?.lastSyncedAt ? 'synced' : 'idle',
+        phase: st?.lastError ? 'error' : st?.lastSyncedAt ? 'synced' : 'idle',
         lastSyncedAt: st?.lastSyncedAt ?? null,
         pendingCount: st?.dirtyFiles?.length ?? 0,
         error: st?.lastError ?? null,
@@ -195,7 +211,17 @@ class SyncManager {
     });
   }
 
+  private scheduleDebouncedSync(): void {
+    if (this.debounceTimer) clearTimeout(this.debounceTimer);
+    this.debounceTimer = setTimeout(() => {
+      if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+        void this.syncNow('pull-and-push');
+      }
+    }, 8000);
+  }
+
   private async onLocalDataChanged(): Promise<void> {
+    this.localChangeSeq++;
     const st = await db.syncState.get('github');
     const pendingCount = st?.dirtyFiles?.length ?? 0;
     const cfg = loadGitHubConfig();
@@ -206,22 +232,31 @@ class SyncManager {
     this.emit({ pendingCount });
     if (!cfg.autoSync) return;
 
-    if (this.debounceTimer) clearTimeout(this.debounceTimer);
-    this.debounceTimer = setTimeout(() => {
-      if (navigator.onLine) {
-        void this.syncNow('pull-and-push');
-      }
-    }, 8000);
+    this.scheduleDebouncedSync();
   }
 
-  async syncNow(mode: 'pull-and-push' | 'force-push' = 'pull-and-push'): Promise<boolean> {
-    if (this.isRunning) return false;
-    const cfg = loadGitHubConfig();
-    if (!cfg) {
-      this.emit({ phase: 'unconfigured', error: null });
-      return false;
+  async syncNow(
+    mode: 'pull-and-push' | 'force-push' = 'pull-and-push',
+    providerOverride?: SyncProvider
+  ): Promise<boolean> {
+    if (this.activeSyncPromise) return this.activeSyncPromise;
+
+    let provider: SyncProvider;
+    let autoSyncEnabled = false;
+
+    if (providerOverride) {
+      provider = providerOverride;
+    } else {
+      const cfg = loadGitHubConfig();
+      if (!cfg) {
+        this.emit({ phase: 'unconfigured', error: null });
+        return false;
+      }
+      provider = new GitHubSyncProvider(cfg);
+      autoSyncEnabled = cfg.autoSync;
     }
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       this.emit({ phase: 'error', error: 'Đang ngoại tuyến — thay đổi đã được lưu an toàn trên máy.' });
       return false;
     }
@@ -229,91 +264,144 @@ class SyncManager {
     this.isRunning = true;
     this.emit({ phase: 'syncing', error: null });
 
+    const promise = this.runSync(mode, provider, autoSyncEnabled, Boolean(providerOverride)).finally(
+      () => {
+        this.isRunning = false;
+        this.activeSyncPromise = null;
+      }
+    );
+    this.activeSyncPromise = promise;
+    return promise;
+  }
+
+  private async runSync(
+    mode: 'pull-and-push' | 'force-push',
+    provider: SyncProvider,
+    autoSyncEnabled: boolean,
+    isTestOverride: boolean
+  ): Promise<boolean> {
+    const MAX_ATTEMPTS = 3;
+    let prevRemoteFiles: Record<string, string> = {};
+
     try {
-      const provider = new GitHubSyncProvider(cfg);
-      const syncState = (await db.syncState.get('github')) ?? {
-        id: 'github' as const,
-        lastSyncedAt: null,
-        lastCommitSha: null,
-        fileShas: {},
-        dirtyFiles: [],
-        lastError: null,
-      };
-
-      const remoteTree = await provider.getRemoteTree();
-      const knownShas = syncState.fileShas ?? {};
-      const nextFileShas: Record<string, string> = { ...remoteTree.files };
-      const filesToPush: Record<string, string> = {};
-
-      // 1) Pull & Merge any remote shard whose SHA changed since our last sync
-      const remoteChangedPaths = Object.entries(remoteTree.files)
-        .filter(([path, sha]) => path !== 'manifest.json' && path.endsWith('.json') && knownShas[path] !== sha)
-        .map(([path]) => path);
-
-      if (mode === 'pull-and-push' && remoteChangedPaths.length > 0) {
-        for (const path of remoteChangedPaths) {
-          const text = await provider.readBlobText(remoteTree.files[path]);
-          const parsed = JSON.parse(text) as Record<string, unknown>;
-          await this.mergeRemoteShardIntoDb(path, parsed, filesToPush);
+      for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+        if (attempt > 1 && !isTestOverride) {
+          await new Promise((resolve) => setTimeout(resolve, attempt === 2 ? 350 : 800));
         }
-      }
 
-      // 2) Gather all local dirty shards (or every shard if repo is brand new / force-push)
-      const localShards = await buildAllLocalShards();
-      const dirtySet = new Set(syncState.dirtyFiles ?? []);
-
-      const isInitialRemote = !remoteTree.commitSha || Object.keys(remoteTree.files).length === 0;
-      for (const [path, content] of Object.entries(localShards)) {
-        const remoteMissing = !remoteTree.files[path];
-        if (isInitialRemote || mode === 'force-push' || dirtySet.has(path) || remoteMissing || filesToPush[path]) {
-          filesToPush[path] = content;
-        }
-      }
-
-      let finalCommitSha = remoteTree.commitSha;
-      const pushKeys = Object.keys(filesToPush);
-
-      if (pushKeys.length > 0) {
-        const manifest: ManifestPayload = {
-          schemaVersion: 2,
-          app: 'BuJoHabit',
-          updatedAt: nowIso(),
-          shards: Array.from(new Set([...Object.keys(remoteTree.files), ...Object.keys(localShards)])).filter(
-            (p) => p !== 'manifest.json'
-          ),
+        const syncState = (await db.syncState.get('github')) ?? {
+          id: 'github' as const,
+          lastSyncedAt: null,
+          lastCommitSha: null,
+          fileShas: {},
+          dirtyFiles: [],
+          lastError: null,
         };
-        filesToPush['manifest.json'] = JSON.stringify(manifest, null, 2);
 
-        const commitMsg = `sync: update ${pushKeys.length} shard${pushKeys.length > 1 ? 's' : ''} (${new Date().toLocaleString('vi-VN')})`;
-        const committed = await provider.commitFiles(
-          remoteTree.commitSha,
-          remoteTree.treeSha,
-          filesToPush,
-          commitMsg
-        );
-        finalCommitSha = committed.commitSha;
-        Object.assign(nextFileShas, committed.fileShas);
+        const remoteTree = await provider.getRemoteTree();
+        const knownShas = syncState.fileShas ?? {};
+        const nextFileShas: Record<string, string> = { ...remoteTree.files };
+        const filesToPush: Record<string, string> = {};
+
+        // 1) Pull & Merge any remote shard whose SHA changed since our last sync (or moved during retry)
+        const remoteChangedPaths = Object.entries(remoteTree.files)
+          .filter(
+            ([path, sha]) =>
+              path !== 'manifest.json' &&
+              path.endsWith('.json') &&
+              (knownShas[path] !== sha || (attempt > 1 && prevRemoteFiles[path] !== sha))
+          )
+          .map(([path]) => path);
+
+        if (mode === 'pull-and-push' && remoteChangedPaths.length > 0) {
+          for (const path of remoteChangedPaths) {
+            const text = await provider.readBlobText(remoteTree.files[path]);
+            const parsed = JSON.parse(text) as Record<string, unknown>;
+            await this.mergeRemoteShardIntoDb(path, parsed, filesToPush);
+          }
+        }
+
+        // 2) Gather all local dirty shards (or every shard if repo is brand new / force-push)
+        const seqAtBuild = this.localChangeSeq;
+        const localShards = await buildAllLocalShards();
+        const dirtySet = new Set(syncState.dirtyFiles ?? []);
+
+        const isInitialRemote = !remoteTree.commitSha || Object.keys(remoteTree.files).length === 0;
+        for (const [path, content] of Object.entries(localShards)) {
+          const remoteMissing = !remoteTree.files[path];
+          if (
+            isInitialRemote ||
+            mode === 'force-push' ||
+            dirtySet.has(path) ||
+            remoteMissing ||
+            filesToPush[path]
+          ) {
+            filesToPush[path] = content;
+          }
+        }
+
+        let finalCommitSha = remoteTree.commitSha;
+        const pushKeys = Object.keys(filesToPush);
+
+        if (pushKeys.length > 0) {
+          const manifest: ManifestPayload = {
+            schemaVersion: 2,
+            app: 'BuJoHabit',
+            updatedAt: nowIso(),
+            shards: Array.from(new Set([...Object.keys(remoteTree.files), ...Object.keys(localShards)])).filter(
+              (p) => p !== 'manifest.json'
+            ),
+          };
+          filesToPush['manifest.json'] = JSON.stringify(manifest, null, 2);
+
+          const commitMsg = `sync: update ${pushKeys.length} shard${pushKeys.length > 1 ? 's' : ''} (${new Date().toLocaleString('vi-VN')})`;
+          try {
+            const committed = await provider.commitFiles(
+              remoteTree.commitSha,
+              remoteTree.treeSha,
+              filesToPush,
+              commitMsg
+            );
+            finalCommitSha = committed.commitSha;
+            Object.assign(nextFileShas, committed.fileShas);
+          } catch (err) {
+            if (isFastForwardConflictError(err) && attempt < MAX_ATTEMPTS) {
+              prevRemoteFiles = remoteTree.files;
+              continue;
+            }
+            throw err;
+          }
+        }
+
+        const editedDuringSync = this.localChangeSeq !== seqAtBuild;
+        const latestSt = await db.syncState.get('github');
+        const nextDirty = editedDuringSync ? (latestSt?.dirtyFiles ?? []) : [];
+        const syncedAt = nowIso();
+        await db.syncState.put({
+          id: 'github',
+          lastSyncedAt: syncedAt,
+          lastCommitSha: finalCommitSha,
+          fileShas: nextFileShas,
+          dirtyFiles: nextDirty,
+          lastError: null,
+        });
+
+        const recentCommits = await provider.getRecentCommits(5);
+        this.emit({
+          phase: 'synced',
+          lastSyncedAt: syncedAt,
+          pendingCount: nextDirty.length,
+          error: null,
+          recentCommits,
+        });
+
+        if (editedDuringSync && autoSyncEnabled) {
+          this.scheduleDebouncedSync();
+        }
+        return true;
       }
 
-      const syncedAt = nowIso();
-      await db.syncState.put({
-        id: 'github',
-        lastSyncedAt: syncedAt,
-        lastCommitSha: finalCommitSha,
-        fileShas: nextFileShas,
-        dirtyFiles: [],
-        lastError: null,
-      });
-
-      const recentCommits = await provider.getRecentCommits(5);
-      this.emit({
-        phase: 'synced',
-        lastSyncedAt: syncedAt,
-        pendingCount: 0,
-        error: null,
-        recentCommits,
-      });
-      return true;
+      throw new Error('422: Update is not a fast forward');
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Đồng bộ thất bại';
       const prev = await db.syncState.get('github');
@@ -327,8 +415,6 @@ class SyncManager {
       });
       this.emit({ phase: 'error', error: message });
       return false;
-    } finally {
-      this.isRunning = false;
     }
   }
 

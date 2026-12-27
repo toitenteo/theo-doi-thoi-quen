@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parseRapidPrefix } from '../db/actions';
 import {
   buildLogLookup,
@@ -8,8 +8,10 @@ import {
   getCurrentStreak,
 } from '../db/calculations';
 import { importLegacyV1Data } from '../db/legacyImport';
-import { BuJoDatabase, type GoalObjective, type Habit, type HabitLog, type JournalEntry, type KeyResult } from '../db/schema';
+import { BuJoDatabase, db, type GoalObjective, type Habit, type HabitLog, type JournalEntry, type KeyResult } from '../db/schema';
+import { GitHubSyncProvider, type SyncProvider } from '../sync/githubProvider';
 import { base64ToUtf8, mergeRecordsLWW, utf8ToBase64 } from '../sync/mergeEngine';
+import { isFastForwardConflictError, syncManager } from '../sync/syncManager';
 
 describe('Rapid Logging Prefix Parser', () => {
   it('parses task, event, and note prefixes cleanly', () => {
@@ -295,4 +297,160 @@ describe('AI Review Coach Prompt Builder', () => {
     expect(prompt).toContain('Duy trì đọc sách đều');
   });
 });
+
+describe('GitHub Sync Cache-Busting & 422 Retry', () => {
+  it('calls fetch with cache: no-store, _ts= cache-buster, and omits Content-Type on GET', async () => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      calls.push({ url, init });
+      if (url.includes('/git/ref/heads/')) {
+        return new Response(JSON.stringify({ object: { sha: 'commit1' } }), { status: 200 });
+      }
+      if (url.includes('/git/commits/commit1')) {
+        return new Response(JSON.stringify({ tree: { sha: 'tree1' } }), { status: 200 });
+      }
+      if (url.includes('/git/trees/tree1')) {
+        return new Response(JSON.stringify({ sha: 'tree1', tree: [] }), { status: 200 });
+      }
+      if (url.includes('/commits?')) {
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+      return new Response('{}', { status: 200 });
+    });
+
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const provider = new GitHubSyncProvider({
+        owner: 'toitenteo',
+        repo: 'bujo-data',
+        branch: 'main',
+        token: 'ghp_test',
+        autoSync: true,
+      });
+
+      await provider.getRemoteTree();
+      await provider.getRecentCommits(5);
+
+      const refCall = calls.find((c) => c.url.includes('/git/ref/heads/main'));
+      expect(refCall).toBeDefined();
+      expect(refCall?.url).toContain('_ts=');
+      expect(refCall?.init?.cache).toBe('no-store');
+      expect((refCall?.init?.headers as Record<string, string>)['Content-Type']).toBeUndefined();
+
+      const commitsCall = calls.find((c) => c.url.includes('/commits?'));
+      expect(commitsCall).toBeDefined();
+      expect(commitsCall?.url).toContain('_ts=');
+      expect(commitsCall?.init?.cache).toBe('no-store');
+      expect((commitsCall?.init?.headers as Record<string, string>)['Content-Type']).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('detects 422 fast-forward conflict errors accurately', () => {
+    expect(isFastForwardConflictError(new Error('422: Update is not a fast forward'))).toBe(true);
+    expect(isFastForwardConflictError(new Error('422: Reference update failed'))).toBe(true);
+    expect(isFastForwardConflictError(new Error('401: Bad credentials'))).toBe(false);
+    expect(isFastForwardConflictError('422: Update is not a fast forward')).toBe(false);
+  });
+
+  it('retries automatically on 422 conflict, merges newer remote shard, and clears lastError', async () => {
+    try {
+      await db.habits.clear();
+      await db.syncState.clear();
+
+      await db.habits.put({
+        id: 'h_local',
+        name: 'Uống nước',
+        subtitle: '',
+        type: 'counter',
+        target: 8,
+        step: 1,
+        unit: 'cốc',
+        color: 'sky',
+        timeOfDay: 'anytime',
+        frequency: { type: 'daily' },
+        archived: false,
+        sortOrder: 0,
+        createdAt: '2026-12-27',
+        updatedAt: '2026-12-27T08:00:00.000Z',
+      });
+      await db.syncState.put({
+        id: 'github',
+        lastSyncedAt: '2026-12-27T07:00:00.000Z',
+        lastCommitSha: 'c1',
+        fileShas: { 'meta/habits.json': 'sha_old' },
+        dirtyFiles: ['meta/habits.json'],
+        lastError: '422: Update is not a fast forward',
+      });
+
+      const remoteHabit: Habit = {
+        id: 'h_remote',
+        name: 'Đọc sách',
+        subtitle: '',
+        type: 'boolean',
+        target: 1,
+        step: 1,
+        unit: 'lần',
+        color: 'coral',
+        timeOfDay: 'evening',
+        frequency: { type: 'daily' },
+        archived: false,
+        sortOrder: 1,
+        createdAt: '2026-12-27',
+        updatedAt: '2026-12-27T08:05:00.000Z',
+      };
+
+      let treeCalls = 0;
+      let commitCalls = 0;
+      const mockProvider: SyncProvider = {
+        testConnection: async () => ({ ok: true, repoFullName: 'toitenteo/bujo-data', isPrivate: true }),
+        getRemoteTree: async () => {
+          treeCalls++;
+          if (treeCalls === 1) {
+            return { commitSha: 'c1', treeSha: 't1', files: { 'meta/habits.json': 'sha_old' } };
+          }
+          return { commitSha: 'c2', treeSha: 't2', files: { 'meta/habits.json': 'sha_remote_new' } };
+        },
+        readBlobText: async (sha) => {
+          if (sha === 'sha_remote_new') {
+            return JSON.stringify({ schemaVersion: 2, habits: [remoteHabit] });
+          }
+          return JSON.stringify({ schemaVersion: 2, habits: [] });
+        },
+        commitFiles: async (parentSha) => {
+          commitCalls++;
+          if (commitCalls === 1) {
+            expect(parentSha).toBe('c1');
+            throw new Error('422: Update is not a fast forward');
+          }
+          expect(parentSha).toBe('c2');
+          return {
+            commitSha: 'c3',
+            fileShas: { 'meta/habits.json': 'sha_merged' },
+          };
+        },
+        getRecentCommits: async () => [{ sha: 'c3', message: 'sync ok', date: '2026-12-27T08:06:00.000Z' }],
+      };
+
+      const ok = await syncManager.syncNow('pull-and-push', mockProvider);
+      expect(ok).toBe(true);
+      expect(treeCalls).toBe(2);
+      expect(commitCalls).toBe(2);
+
+      const finalHabits = await db.habits.toArray();
+      expect(finalHabits.map((h) => h.id).sort()).toEqual(['h_local', 'h_remote']);
+
+      const st = await db.syncState.get('github');
+      expect(st?.lastCommitSha).toBe('c3');
+      expect(st?.lastError).toBeNull();
+      expect(st?.dirtyFiles).toEqual([]);
+    } finally {
+      await db.habits.clear();
+      await db.syncState.clear();
+    }
+  });
+});
+
 
