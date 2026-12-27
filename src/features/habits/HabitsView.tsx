@@ -298,14 +298,14 @@ export function HabitsView({
         </div>
 
         <div className="row-between" style={{ flexWrap: 'wrap' }}>
-          <div className="row-gap" style={{ flexWrap: 'wrap' }}>
+          <div className="row-gap" style={{ flexWrap: 'wrap', minWidth: 0, maxWidth: '100%' }}>
             <button type="button" className="btn btn-sm" onClick={() => setSortByPct((v) => !v)}>
               <ArrowUpDown size={13} /> {sortByPct ? 'Xếp theo % cao nhất' : 'Thứ tự mặc định'}
             </button>
 
             <select
               className="select"
-              style={{ width: 'auto', padding: '5px 8px', fontSize: 12 }}
+              style={{ width: 'auto', maxWidth: '100%', minWidth: 0, padding: '5px 8px', fontSize: 12 }}
               value={goalFilter}
               onChange={(e) => setGoalFilter(e.target.value)}
             >
