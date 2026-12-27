@@ -48,20 +48,24 @@ export class GitHubSyncProvider implements SyncProvider {
     };
   }
 
-  private headers(): Record<string, string> {
-    return {
+  private headers(hasBody = false): Record<string, string> {
+    const hdrs: Record<string, string> = {
       Authorization: `Bearer ${this.cfg.token}`,
       Accept: 'application/vnd.github+json',
       'X-GitHub-Api-Version': '2022-11-28',
-      'Content-Type': 'application/json',
     };
+    if (hasBody) {
+      hdrs['Content-Type'] = 'application/json';
+    }
+    return hdrs;
   }
 
   private async request<T>(path: string, init?: RequestInit): Promise<T> {
     const res = await fetch(`${API_BASE}${path}`, {
       ...init,
+      cache: 'no-store',
       headers: {
-        ...this.headers(),
+        ...this.headers(Boolean(init?.body)),
         ...(init?.headers ?? {}),
       },
     });
@@ -115,7 +119,7 @@ export class GitHubSyncProvider implements SyncProvider {
     const base = `/repos/${encodeURIComponent(this.cfg.owner)}/${encodeURIComponent(this.cfg.repo)}`;
     try {
       const ref = await this.request<{ object: { sha: string } }>(
-        `${base}/git/ref/heads/${encodeURIComponent(this.cfg.branch)}`
+        `${base}/git/ref/heads/${encodeURIComponent(this.cfg.branch)}?_ts=${Date.now()}`
       );
       const commitSha = ref.object.sha;
       const commit = await this.request<{ tree: { sha: string } }>(
@@ -242,7 +246,7 @@ export class GitHubSyncProvider implements SyncProvider {
     try {
       const rows = await this.request<
         { sha: string; commit: { message: string; author?: { date?: string } } }[]
-      >(`${base}/commits?sha=${encodeURIComponent(this.cfg.branch)}&per_page=${limit}`);
+      >(`${base}/commits?sha=${encodeURIComponent(this.cfg.branch)}&per_page=${limit}&_ts=${Date.now()}`);
       return rows.map((r) => ({
         sha: r.sha.slice(0, 7),
         message: r.commit.message,
