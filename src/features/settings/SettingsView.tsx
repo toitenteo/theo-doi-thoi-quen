@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import {
+  BookDown,
   CheckCircle2,
   Cloud,
   Download,
@@ -50,6 +51,7 @@ interface SettingsViewProps {
   syncStatus: SyncStatusSnapshot;
   isDark: boolean;
   onToggleTheme: () => void;
+  onOpenExportCenter: () => void;
   onToast: (msg: string) => void;
 }
 
@@ -57,6 +59,7 @@ export function SettingsView({
   syncStatus,
   isDark,
   onToggleTheme,
+  onOpenExportCenter,
   onToast,
 }: SettingsViewProps) {
   const existingCfg = loadGitHubConfig();
@@ -592,8 +595,27 @@ export function SettingsView({
           }}
         />
 
+        <div className="export-highlight-banner" style={{ marginTop: 4 }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 700, fontSize: 13.5 }}>
+              Trung tâm Xuất Sổ (Excel 7 tab &amp; Sổ tay A4/A5)
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--ink-secondary)', marginTop: 2 }}>
+              Xuất file BuJo <code>.xlsx</code> đầy đủ công thức &amp; dropdown hoặc Sổ tay HTML/PDF dạng giấy
+              (có trang viết tay trống).
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={onOpenExportCenter}
+          >
+            <BookDown size={14} /> Mở Trung tâm Xuất Sổ
+          </button>
+        </div>
+
         <div className="row-gap" style={{ flexWrap: 'wrap', marginTop: 4 }}>
-          <button type="button" className="btn btn-primary" onClick={() => fileInputRef.current?.click()}>
+          <button type="button" className="btn" onClick={() => fileInputRef.current?.click()}>
             <Upload size={14} /> Nhập JSON (v1 hoặc v2)
           </button>
           <button type="button" className="btn" onClick={() => void exportFullBackupJSON()}>
