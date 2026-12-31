@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   BarChart3,
+  BookDown,
   BookOpen,
   CalendarRange,
   Moon,
@@ -13,6 +14,7 @@ import {
   Target,
 } from 'lucide-react';
 import { EntryModal } from './components/EntryModal';
+import { ExportCenterModal } from './components/ExportCenterModal';
 import { HabitModal } from './components/HabitModal';
 import { buildLogLookup } from './db/calculations';
 import { bootstrapDatabase, clearAllDataForFreshStart } from './db/legacyImport';
@@ -79,6 +81,8 @@ export function App() {
     open: boolean;
     habit: Habit | null;
   }>({ open: false, habit: null });
+
+  const [exportModalOpen, setExportModalOpen] = useState(false);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -309,6 +313,17 @@ export function App() {
             <button
               type="button"
               className="btn btn-sm"
+              title="Xuất Excel & Sổ tay In PDF"
+              aria-label="Xuất sổ"
+              onClick={() => setExportModalOpen(true)}
+            >
+              <BookDown size={14} />
+              <span className="desktop-only-inline">Xuất sổ</span>
+            </button>
+
+            <button
+              type="button"
+              className="btn btn-sm"
               title="Đồng bộ GitHub Private Repo"
               onClick={() =>
                 syncStatus.phase === 'unconfigured'
@@ -414,6 +429,7 @@ export function App() {
                   syncStatus={syncStatus}
                   isDark={isDark}
                   onToggleTheme={() => setIsDark((d) => !d)}
+                  onOpenExportCenter={() => setExportModalOpen(true)}
                   onToast={showToast}
                 />
               )}
@@ -455,6 +471,18 @@ export function App() {
         keyResults={keyResults}
         onClose={() => setHabitModalState({ open: false, habit: null })}
         onSaved={showToast}
+      />
+
+      <ExportCenterModal
+        open={exportModalOpen}
+        onClose={() => setExportModalOpen(false)}
+        habits={habits}
+        habitLogs={habitLogs}
+        entries={entries}
+        goals={goals}
+        keyResults={keyResults}
+        reviews={reviews}
+        onToast={showToast}
       />
 
       {toast && (
