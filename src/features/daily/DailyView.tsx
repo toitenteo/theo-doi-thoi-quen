@@ -1,12 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  BookHeart,
   Check,
   ChevronLeft,
   ChevronRight,
   Clock,
   Flame,
   Minus,
+  MoreHorizontal,
+  PenLine,
   Plus,
   SlidersHorizontal,
   Star,
@@ -33,7 +36,7 @@ import {
   isHabitScheduledOnDate,
   type LogLookup,
 } from '../../db/calculations';
-import type { EntryType, Habit, JournalEntry, KeyResult } from '../../db/schema';
+import type { DiaryEntry, EntryType, Habit, JournalEntry, KeyResult } from '../../db/schema';
 import { COLOR_PALETTES, ENTRY_TAGS, TIME_LABELS, type TimeOfDay } from '../../utils/constants';
 import {
   addDays,
@@ -47,6 +50,7 @@ import {
   todayKey,
   toMonthKey,
 } from '../../utils/date';
+import { getDiaryPreviewTitle } from '../../utils/diaryUtils';
 import { DailyTimeline } from './DailyTimeline';
 
 interface DailyViewProps {
@@ -56,6 +60,7 @@ interface DailyViewProps {
   logLookup: LogLookup;
   entries: JournalEntry[];
   keyResults: KeyResult[];
+  diaryEntries: DiaryEntry[];
   showTimeline: boolean;
   onToggleTimeline: () => void;
   onOpenEntryModal: (
@@ -68,8 +73,13 @@ interface DailyViewProps {
     }
   ) => void;
   onOpenHabitModal: (habit: Habit | null) => void;
+  onOpenDiaryEditor: (dateKey: string) => void;
   onToast: (msg: string) => void;
 }
+
+const RAPID_CYCLE: EntryType[] = ['task', 'event', 'note'];
+const RAPID_GLYPH: Record<EntryType, string> = { task: '•', event: '○', note: '—' };
+const RAPID_LABEL: Record<EntryType, string> = { task: 'Việc', event: 'Sự kiện', note: 'Ghi chú' };
 
 export function DailyView({
   selectedDateKey,
@@ -78,16 +88,33 @@ export function DailyView({
   logLookup,
   entries,
   keyResults,
+  diaryEntries,
   showTimeline,
   onToggleTimeline,
   onOpenEntryModal,
   onOpenHabitModal,
+  onOpenDiaryEditor,
   onToast,
 }: DailyViewProps) {
   const [timeFilter, setTimeFilter] = useState<'all' | TimeOfDay>('all');
   const [rapidType, setRapidType] = useState<EntryType>('task');
   const [rapidText, setRapidText] = useState('');
   const [showOverdueList, setShowOverdueList] = useState(false);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!openMenuId) return;
+    const handleOutside = () => setOpenMenuId(null);
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenuId(null);
+    };
+    window.addEventListener('click', handleOutside);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      window.removeEventListener('click', handleOutside);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [openMenuId]);
 
   const today = todayKey();
   const selectedDate = parseDateKey(selectedDateKey);
@@ -114,6 +141,11 @@ export function DailyView({
   const bestStreak = useMemo(
     () => activeHabits.reduce((max, h) => Math.max(max, getCurrentStreak(h, logLookup)), 0),
     [activeHabits, logLookup]
+  );
+
+  const dayDiary = useMemo(
+    () => diaryEntries.find((d) => !d.deletedAt && d.dateKey === selectedDateKey) ?? null,
+    [diaryEntries, selectedDateKey]
   );
 
   const dayEntries = useMemo(() => {
@@ -171,28 +203,34 @@ export function DailyView({
     );
   };
 
+  const cycleRapidType = () => {
+    setRapidType((cur) => RAPID_CYCLE[(RAPID_CYCLE.indexOf(cur) + 1) % RAPID_CYCLE.length]);
+  };
+
   return (
     <div className={`daily-grid ${showTimeline ? 'with-timeline' : ''}`}>
       <div className="daily-main-col">
-        {/* 1. 7-day Week Strip */}
-        <div className="paper-card-subtle">
-          <div className="row-between" style={{ marginBottom: 8 }}>
+        {/* 1. Compact Week Strip + Integrated 1-line Summary */}
+        <section className="week-strip-card">
+          <div className="row-between" style={{ marginBottom: 6 }}>
             <button
               type="button"
-              className="btn btn-sm btn-icon"
+              className="btn btn-ghost btn-sm btn-icon"
               aria-label="Tuần trước"
               onClick={() => onSelectDateKey(addDaysToKey(selectedDateKey, -7))}
             >
-              <ChevronLeft size={15} />
+              <ChevronLeft size={16} />
             </button>
             <div className="row-gap">
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => onSelectDateKey(today)}
-              >
-                Hôm nay
-              </button>
+              {selectedDateKey !== today && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => onSelectDateKey(today)}
+                >
+                  Về hôm nay
+                </button>
+              )}
               <button
                 type="button"
                 className={`btn btn-sm ${showTimeline ? 'btn-primary' : ''}`}
@@ -200,16 +238,16 @@ export function DailyView({
                 title="Bật hoặc ẩn lịch khung giờ 06:00–23:00"
               >
                 <Clock size={13} />
-                <span>{showTimeline ? 'Ẩn Timeline' : 'Timeline'}</span>
+                <span>{showTimeline ? 'Ẩn lịch giờ' : 'Timeline'}</span>
               </button>
             </div>
             <button
               type="button"
-              className="btn btn-sm btn-icon"
+              className="btn btn-ghost btn-sm btn-icon"
               aria-label="Tuần sau"
               onClick={() => onSelectDateKey(addDaysToKey(selectedDateKey, 7))}
             >
-              <ChevronRight size={15} />
+              <ChevronRight size={16} />
             </button>
           </div>
 
@@ -226,10 +264,10 @@ export function DailyView({
                   onClick={() => onSelectDateKey(key)}
                   className={`week-day-btn ${isSelected ? 'selected' : ''} ${isToday ? 'is-today' : ''}`}
                 >
-                  <span style={{ fontSize: 10.5, opacity: isSelected ? 0.8 : 0.7 }}>
+                  <span style={{ fontSize: 10.5, opacity: isSelected ? 0.85 : 0.65 }}>
                     {DAY_SHORT_VI[idx]}
                   </span>
-                  <span className="mono" style={{ fontSize: 14, fontWeight: 700 }}>
+                  <span className="mono" style={{ fontSize: 13.5, fontWeight: 700 }}>
                     {d.getDate()}
                   </span>
                   <span
@@ -247,43 +285,33 @@ export function DailyView({
               );
             })}
           </div>
-        </div>
 
-        {/* 2. Daily Progress Summary */}
-        <div className="daily-summary-card">
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div className="row-between" style={{ marginBottom: 4 }}>
-              <span style={{ fontSize: 12, color: 'var(--ink-secondary)', fontWeight: 600 }}>
-                Tiến độ thói quen
+          {/* Integrated slim 1-line progress summary */}
+          <div className="daily-inline-summary">
+            <div className="daily-inline-summary-row">
+              <span>
+                Thói quen <strong className="mono">{doneHabitsCount}/{activeHabits.length}</strong> ({dayHabitPct}%)
+                <span className="summary-sep">·</span>
+                Việc <strong className="mono">{dayTaskDone}/{dayTaskTotal}</strong>
               </span>
-              <span className="mono" style={{ fontSize: 13, fontWeight: 700, color: 'var(--accent-sage)' }}>
-                {doneHabitsCount}/{activeHabits.length} · {dayHabitPct}%
+              <span className="mono" style={{ color: 'var(--accent-ochre)', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                <Flame size={12} /> {bestStreak}
               </span>
             </div>
-            <div className="progress-track">
+            <div className="progress-track" style={{ height: 4 }}>
               <div className="progress-fill" style={{ width: `${dayHabitPct}%` }} />
             </div>
-            <div style={{ fontSize: 11.5, color: 'var(--ink-muted)', marginTop: 6 }}>
-              Việc cần làm trong ngày: <strong className="mono">{dayTaskDone}/{dayTaskTotal}</strong>
-            </div>
           </div>
+        </section>
 
-          <div style={{ textAlign: 'right', flexShrink: 0 }}>
-            <span className="pill pill-warn mono" style={{ padding: '4px 10px', fontSize: 12 }}>
-              <Flame size={13} /> {bestStreak}
-            </span>
-            <div style={{ fontSize: 10.5, color: 'var(--ink-muted)', marginTop: 4 }}>Chuỗi cao nhất</div>
-          </div>
-        </div>
-
-        {/* 3. Overdue Deliberate Migration Banner */}
+        {/* 2. Overdue Migration Banner (compact, only when needed) */}
         {overdueEntries.length > 0 && (
-          <div className="paper-card" style={{ background: 'var(--bg-amber-soft)', padding: 12 }}>
+          <div className="overdue-strip">
             <div className="row-between">
               <div className="row-gap" style={{ minWidth: 0 }}>
-                <AlertTriangle size={15} color="var(--accent-ochre)" style={{ flexShrink: 0 }} />
+                <AlertTriangle size={14} color="var(--accent-ochre)" style={{ flexShrink: 0 }} />
                 <span style={{ fontSize: 12.5, fontWeight: 600 }}>
-                  Có {overdueEntries.length} việc tồn đọng từ ngày trước cần quyết định Migration
+                  {overdueEntries.length} việc tồn từ ngày trước
                 </span>
               </div>
               <button
@@ -291,38 +319,26 @@ export function DailyView({
                 className="btn btn-sm"
                 onClick={() => setShowOverdueList((v) => !v)}
               >
-                {showOverdueList ? 'Thu gọn' : 'Xử lý ngay'}
+                {showOverdueList ? 'Thu gọn' : 'Xử lý'}
               </button>
             </div>
 
             {showOverdueList && (
-              <div className="stack-sm" style={{ marginTop: 10 }}>
+              <div className="paper-list" style={{ marginTop: 8, background: 'var(--bg-elevated)', borderRadius: 10 }}>
                 {overdueEntries.map((item) => (
-                  <div
-                    key={item.id}
-                    className="row-between"
-                    style={{
-                      background: 'var(--bg-elevated)',
-                      padding: '8px 10px',
-                      borderRadius: 9,
-                      border: '1px solid var(--border-hairline)',
-                      gap: 8,
-                    }}
-                  >
-                    <div style={{ minWidth: 0 }}>
+                  <div key={item.id} className="paper-row" style={{ flexWrap: 'wrap', gap: 8 }}>
+                    <div style={{ minWidth: 0, flex: 1 }}>
                       <div style={{ fontSize: 13, fontWeight: 500 }}>{item.title}</div>
-                      <div className="row-gap" style={{ marginTop: 2, flexWrap: 'wrap' }}>
-                        <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
-                          Từ {formatDateDayMonth(item.dateKey!)}
-                        </span>
+                      <div className="row-gap" style={{ marginTop: 2, fontSize: 11, color: 'var(--ink-muted)' }}>
+                        <span className="mono">Từ {formatDateDayMonth(item.dateKey!)}</span>
                         {item.migrationCount >= 3 && (
-                          <span className="pill pill-terracotta">
-                            Đã dời {item.migrationCount} lần — cân nhắc chia nhỏ hoặc hủy
+                          <span style={{ color: 'var(--accent-terracotta)', fontWeight: 600 }}>
+                            · Dời {item.migrationCount} lần
                           </span>
                         )}
                       </div>
                     </div>
-                    <div className="row-gap" style={{ flexShrink: 0 }}>
+                    <div className="row-gap" style={{ flexShrink: 0, gap: 4 }}>
                       <button
                         type="button"
                         className="btn btn-sm"
@@ -332,7 +348,7 @@ export function DailyView({
                           onToast('Đã dời (>) sang hôm nay');
                         }}
                       >
-                        &gt; Hôm nay
+                        &gt; Nay
                       </button>
                       <button
                         type="button"
@@ -343,7 +359,7 @@ export function DailyView({
                           onToast('Đã chuyển (<) về Future Log');
                         }}
                       >
-                        &lt; Future
+                        &lt; TL
                       </button>
                       <button
                         type="button"
@@ -364,69 +380,77 @@ export function DailyView({
           </div>
         )}
 
-        {/* 4. Rapid Logging (Bullet Journal Daily Log) */}
+        {/* 3. One-line Diary Shortcut */}
+        <button
+          type="button"
+          className="diary-shortcut"
+          onClick={() => onOpenDiaryEditor(selectedDateKey)}
+        >
+          <span className="diary-shortcut-left">
+            {dayDiary && dayDiary.emojis.length > 0 ? (
+              <span className="diary-shortcut-emoji">{dayDiary.emojis.slice(0, 2).join('')}</span>
+            ) : (
+              <BookHeart size={16} color="var(--accent-terracotta)" style={{ flexShrink: 0 }} />
+            )}
+            <span className={`diary-shortcut-text ${dayDiary ? 'has-entry' : ''}`}>
+              {dayDiary ? getDiaryPreviewTitle(dayDiary) : 'Viết nhật ký ngày này…'}
+            </span>
+          </span>
+          <span className="diary-shortcut-cta">
+            <PenLine size={12} />
+            <span>{dayDiary ? 'Mở' : 'Viết'}</span>
+          </span>
+        </button>
+
+        {/* 4. Rapid Log (Flat paper-ruled list + consolidated ⋯ menu) */}
         <section>
           <div className="section-heading">
             <h2 className="section-title">
               <span className="mono" style={{ color: 'var(--accent-terracotta)' }}>•</span>
-              Rapid Log trong ngày
+              Rapid Log
             </h2>
-            <span className="pill mono">{dayEntries.length} mục</span>
+            <span className="mono" style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+              {dayEntries.length} mục
+            </span>
           </div>
 
-          <form onSubmit={handleRapidSubmit} className="rapid-input-box" style={{ marginBottom: 10 }}>
-            <div className="rapid-type-bar">
-              <div className="rapid-type-pills">
-                {(
-                  [
-                    ['task', '•', 'Việc'],
-                    ['event', '○', 'Sự kiện'],
-                    ['note', '—', 'Ghi chú'],
-                  ] as const
-                ).map(([k, glyph, label]) => (
-                  <button
-                    key={k}
-                    type="button"
-                    className={`rapid-type-btn ${rapidType === k ? 'active' : ''}`}
-                    onClick={() => setRapidType(k)}
-                  >
-                    <span className="mono">{glyph}</span> {label}
-                  </button>
-                ))}
-              </div>
-              <span style={{ fontSize: 11, color: 'var(--ink-muted)' }} className="mono">
-                Gõ nhanh: &quot;. &quot; / &quot;o &quot; / &quot;- &quot;
-              </span>
-            </div>
-            <div className="rapid-input-row">
-              <input
-                className="input"
-                value={rapidText}
-                onChange={(e) => setRapidText(e.target.value)}
-                placeholder="Ghi nhanh việc cần làm, sự kiện hoặc ghi chú..."
-              />
-              <button type="submit" className="btn btn-primary" style={{ flexShrink: 0 }}>
-                <Plus size={14} /> Thêm
-              </button>
-              <button
-                type="button"
-                className="btn"
-                title="Thêm chi tiết (Time-block, MIT, Subtasks, OKR)"
-                onClick={() => onOpenEntryModal(null, { type: rapidType, dateKey: selectedDateKey })}
-                style={{ flexShrink: 0 }}
-              >
-                <SlidersHorizontal size={14} />
-              </button>
-            </div>
+          <form onSubmit={handleRapidSubmit} className="rapid-input-compact" style={{ marginBottom: 8 }}>
+            <button
+              type="button"
+              className="rapid-glyph-toggle mono"
+              onClick={cycleRapidType}
+              title={`Đang chọn: ${RAPID_LABEL[rapidType]} (chạm để đổi • / ○ / —)`}
+              aria-label={`Loại: ${RAPID_LABEL[rapidType]}`}
+            >
+              {RAPID_GLYPH[rapidType]}
+            </button>
+            <input
+              className="rapid-compact-field"
+              value={rapidText}
+              onChange={(e) => setRapidText(e.target.value)}
+              placeholder={`Ghi nhanh ${RAPID_LABEL[rapidType].toLowerCase()} (. việc, o sự kiện, - ghi chú)`}
+            />
+            <button
+              type="button"
+              className="btn btn-ghost btn-icon btn-sm"
+              title="Thêm chi tiết (Giờ, Nhãn, MIT, OKR, Việc con)"
+              aria-label="Thêm chi tiết"
+              onClick={() => onOpenEntryModal(null, { type: rapidType, dateKey: selectedDateKey })}
+            >
+              <SlidersHorizontal size={15} />
+            </button>
+            <button type="submit" className="btn btn-primary btn-sm" style={{ flexShrink: 0, padding: '6px 10px' }}>
+              <Plus size={14} />
+            </button>
           </form>
 
           {dayEntries.length === 0 ? (
             <div className="empty-state">
-              Trang sổ ngày này còn trống. Gõ nhanh phía trên bằng ký hiệu <strong>•</strong> (Việc),{' '}
+              Trang ngày này còn trống. Gõ nhanh phía trên bằng <strong>•</strong> (Việc),{' '}
               <strong>○</strong> (Sự kiện) hoặc <strong>—</strong> (Ghi chú).
             </div>
           ) : (
-            <div className="bujo-list">
+            <div className="paper-list">
               {dayEntries.map((entry) => {
                 const glyph = getBulletGlyph(entry.type, entry.status);
                 const glyphColor = getBulletColor(entry.type, entry.status);
@@ -436,9 +460,47 @@ export function DailyView({
                   entry.status === 'cancelled';
                 const isStrike = entry.status === 'done' || entry.status === 'cancelled';
                 const tagMeta = ENTRY_TAGS[entry.tag];
+                const metaParts: React.ReactNode[] = [];
+
+                if (entry.startTime) {
+                  metaParts.push(
+                    <span key="time" className="mono">
+                      {entry.startTime}
+                      {entry.endTime ? `–${entry.endTime}` : ''}
+                    </span>
+                  );
+                }
+                if (tagMeta && entry.tag !== 'personal') {
+                  metaParts.push(
+                    <span key="tag" className="meta-dot-item">
+                      <span className="meta-dot" style={{ background: tagMeta.color }} />
+                      {tagMeta.label}
+                    </span>
+                  );
+                }
+                if (entry.goalKrId && krTitleMap.get(entry.goalKrId)) {
+                  metaParts.push(
+                    <span key="kr" style={{ color: 'var(--accent-sage)' }}>
+                      KR: {krTitleMap.get(entry.goalKrId)}
+                    </span>
+                  );
+                }
+                if (entry.status === 'migrated') {
+                  metaParts.push(<span key="mig" style={{ color: 'var(--accent-ochre)' }}>Đã dời &gt;</span>);
+                } else if (entry.status === 'cancelled') {
+                  metaParts.push(<span key="can">Đã hủy</span>);
+                } else if (entry.status === 'open' && entry.migrationCount >= 3) {
+                  metaParts.push(
+                    <span key="warn" style={{ color: 'var(--accent-terracotta)', fontWeight: 600 }}>
+                      Dời {entry.migrationCount} lần
+                    </span>
+                  );
+                }
+
+                const isMenuOpen = openMenuId === entry.id;
 
                 return (
-                  <div key={entry.id} className={`bujo-entry ${isMuted ? 'is-muted' : ''}`}>
+                  <div key={entry.id} className={`paper-entry ${isMuted ? 'is-muted' : ''}`}>
                     <div className="bujo-entry-row">
                       <button
                         type="button"
@@ -473,90 +535,108 @@ export function DailyView({
                           {entry.title}
                         </p>
 
-                        <div className="bujo-entry-meta">
-                          {entry.startTime && (
-                            <span className="pill mono">
-                              <Clock size={10} />
-                              {entry.startTime}
-                              {entry.endTime ? `–${entry.endTime}` : ''}
-                            </span>
-                          )}
-                          {tagMeta && (
-                            <span className="pill" style={{ color: tagMeta.color }}>
-                              {tagMeta.label}
-                            </span>
-                          )}
-                          {entry.goalKrId && krTitleMap.get(entry.goalKrId) && (
-                            <span className="pill pill-sage">
-                              KR: {krTitleMap.get(entry.goalKrId)}
-                            </span>
-                          )}
-                          {entry.status === 'migrated' && (
-                            <span className="pill pill-warn">Đã dời &gt;</span>
-                          )}
-                          {entry.status === 'cancelled' && <span className="pill">Đã hủy</span>}
-                          {entry.status === 'open' && entry.migrationCount >= 3 && (
-                            <span className="pill pill-terracotta">
-                              Dời {entry.migrationCount} lần
-                            </span>
-                          )}
-                        </div>
+                        {metaParts.length > 0 && (
+                          <div className="bujo-meta-inline">
+                            {metaParts.map((part, i) => (
+                              <span key={i} className="bujo-meta-seg">
+                                {i > 0 && <span className="summary-sep">·</span>}
+                                {part}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
 
-                      {entry.status === 'open' && entry.type === 'task' && (
-                        <div className="bujo-quick-actions">
-                          <button
-                            type="button"
-                            className="mini-action-btn"
-                            title="Ghim Top 3 MIT"
-                            style={{ color: entry.isMIT ? 'var(--accent-terracotta)' : undefined }}
-                            onClick={async () => {
-                              const res = await toggleEntryMIT(entry.id);
-                              if (!res.ok && res.reason) onToast(res.reason);
-                            }}
-                          >
-                            <Star size={14} fill={entry.isMIT ? 'currentColor' : 'none'} />
-                          </button>
-                          <button
-                            type="button"
-                            className="mini-action-btn"
-                            title="Dời sang ngày mai (>)"
-                            onClick={async () => {
-                              await migrateEntryToDate(entry.id, addDaysToKey(selectedDateKey, 1));
-                              onToast('Đã dời (>) sang ngày mai');
-                            }}
-                          >
-                            &gt;
-                          </button>
-                          <button
-                            type="button"
-                            className="mini-action-btn"
-                            title="Đẩy vào Future Log (<)"
-                            onClick={async () => {
-                              await scheduleEntryToFutureLog(entry.id, nextMonthKey);
-                              onToast('Đã chuyển (<) về Future Log');
-                            }}
-                          >
-                            &lt;
-                          </button>
-                          <button
-                            type="button"
-                            className="mini-action-btn"
-                            title="Hủy gạch ngang (✕)"
-                            onClick={async () => {
-                              await cancelEntry(entry.id);
-                              onToast('Đã gạch hủy (✕)');
-                            }}
-                          >
-                            ✕
-                          </button>
-                        </div>
-                      )}
+                      {/* Consolidated ⋯ Action Menu */}
+                      <div className="action-menu-wrap" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          className="mini-action-btn"
+                          aria-label="Tùy chọn"
+                          aria-expanded={isMenuOpen}
+                          onClick={() => setOpenMenuId(isMenuOpen ? null : entry.id)}
+                        >
+                          <MoreHorizontal size={16} />
+                        </button>
+
+                        {isMenuOpen && (
+                          <div className="action-popover" role="menu">
+                            {entry.status === 'open' && entry.type === 'task' && (
+                              <>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className="action-popover-item"
+                                  onClick={async () => {
+                                    setOpenMenuId(null);
+                                    const res = await toggleEntryMIT(entry.id);
+                                    if (!res.ok && res.reason) onToast(res.reason);
+                                  }}
+                                >
+                                  <Star size={14} fill={entry.isMIT ? 'currentColor' : 'none'} color="var(--accent-terracotta)" />
+                                  <span>{entry.isMIT ? 'Bỏ ghim MIT' : 'Ghim Top 3 MIT'}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className="action-popover-item"
+                                  onClick={async () => {
+                                    setOpenMenuId(null);
+                                    await migrateEntryToDate(entry.id, addDaysToKey(selectedDateKey, 1));
+                                    onToast('Đã dời (>) sang ngày mai');
+                                  }}
+                                >
+                                  <span className="mono action-glyph">&gt;</span>
+                                  <span>Dời sang ngày mai</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className="action-popover-item"
+                                  onClick={async () => {
+                                    setOpenMenuId(null);
+                                    await scheduleEntryToFutureLog(entry.id, nextMonthKey);
+                                    onToast('Đã chuyển (<) về Future Log');
+                                  }}
+                                >
+                                  <span className="mono action-glyph">&lt;</span>
+                                  <span>Đẩy vào Future Log</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className="action-popover-item is-danger"
+                                  onClick={async () => {
+                                    setOpenMenuId(null);
+                                    await cancelEntry(entry.id);
+                                    onToast('Đã gạch hủy (✕)');
+                                  }}
+                                >
+                                  <span className="mono action-glyph">✕</span>
+                                  <span>Hủy bỏ</span>
+                                </button>
+                              </>
+                            )}
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="action-popover-item"
+                              onClick={() => {
+                                setOpenMenuId(null);
+                                onOpenEntryModal(entry);
+                              }}
+                            >
+                              <PenLine size={14} />
+                              <span>Chỉnh sửa chi tiết</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     </div>
 
                     {/* Inline Subtasks */}
                     {entry.subtasks.length > 0 && (
-                      <div style={{ paddingLeft: 32, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      <div style={{ paddingLeft: 32, display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4 }}>
                         {entry.subtasks.map((st) => (
                           <label
                             key={st.id}
@@ -582,16 +662,16 @@ export function DailyView({
           )}
         </section>
 
-        {/* 5. Daily Habit Check-in */}
+        {/* 5. Daily Habit Check-in (Flat paper-ruled list) */}
         <section>
           <div className="section-heading">
-            <h2 className="section-title">Thói quen trong ngày</h2>
-            <button type="button" className="btn btn-sm" onClick={() => onOpenHabitModal(null)}>
-              <Plus size={13} /> Thói quen
+            <h2 className="section-title">Thói quen</h2>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => onOpenHabitModal(null)}>
+              <Plus size={13} /> Thêm
             </button>
           </div>
 
-          <div className="chip-row" style={{ marginBottom: 10 }}>
+          <div className="chip-row" style={{ marginBottom: 8 }}>
             <button
               type="button"
               className={`chip ${timeFilter === 'all' ? 'active' : ''}`}
@@ -613,10 +693,10 @@ export function DailyView({
 
           {filteredHabits.length === 0 ? (
             <div className="empty-state">
-              Chưa có thói quen nào ở khung buổi này. Nhấn <strong>+ Thói quen</strong> để bắt đầu.
+              Chưa có thói quen nào ở khung buổi này. Nhấn <strong>+ Thêm</strong> để bắt đầu.
             </div>
           ) : (
-            <div className="stack-sm">
+            <div className="paper-list">
               {filteredHabits.map((h) => {
                 const val = getHabitValue(logLookup, h.id, selectedDateKey);
                 const done = isHabitDoneOnValue(h, val);
@@ -628,8 +708,8 @@ export function DailyView({
                 return (
                   <div
                     key={h.id}
-                    className="habit-row"
-                    style={{ opacity: scheduled ? 1 : 0.65 }}
+                    className="paper-habit-row"
+                    style={{ opacity: scheduled ? 1 : 0.6 }}
                   >
                     <div className="habit-row-top">
                       <button
@@ -645,18 +725,20 @@ export function DailyView({
                           await setHabitLogValue(h.id, selectedDateKey, done ? 0 : h.target);
                         }}
                       >
-                        {done && <Check size={15} strokeWidth={2.8} />}
+                        {done && <Check size={14} strokeWidth={2.8} />}
                       </button>
 
                       <div
                         style={{ flex: 1, minWidth: 0, cursor: 'pointer' }}
                         onClick={() => onOpenHabitModal(h)}
                       >
-                        <div className="row-gap" style={{ flexWrap: 'wrap' }}>
+                        <div className="row-gap" style={{ flexWrap: 'wrap', gap: 6 }}>
                           <span style={{ fontSize: 13.5, fontWeight: 600 }}>{h.name}</span>
-                          {!scheduled && <span className="pill">Ngày nghỉ</span>}
+                          {!scheduled && (
+                            <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>· Ngày nghỉ</span>
+                          )}
                           {streak > 0 && (
-                            <span className="pill mono" style={{ fontSize: 10.5 }}>
+                            <span className="mono" style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
                               🔥 {streak} {getStreakUnit(h)}
                             </span>
                           )}
@@ -682,7 +764,7 @@ export function DailyView({
                           </button>
                           <span
                             className="mono"
-                            style={{ minWidth: 34, textAlign: 'center', fontSize: 12.5, fontWeight: 600 }}
+                            style={{ minWidth: 28, textAlign: 'center', fontSize: 12.5, fontWeight: 600 }}
                           >
                             {val}
                           </span>
@@ -699,7 +781,7 @@ export function DailyView({
                     </div>
 
                     {h.type === 'counter' && (
-                      <div className="progress-track" style={{ height: 4 }}>
+                      <div className="progress-track" style={{ height: 3, marginTop: 6, marginLeft: 40, width: 'auto' }}>
                         <div
                           className="progress-fill"
                           style={{ width: `${Math.round(ratio * 100)}%`, background: pal.hex }}

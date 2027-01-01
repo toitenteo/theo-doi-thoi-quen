@@ -1,16 +1,22 @@
+import { sanitizeDiaryHtml } from '../utils/diaryUtils';
 import { nowIso, todayKey, uid } from '../utils/date';
 import {
   db,
+  diaryShardPath,
   entryShardPath,
   habitLogShardPath,
   markShardsDirty,
+  mediaBlobPath,
   reviewShardPath,
+  type DiaryBlock,
+  type DiaryEntry,
   type EntryStatus,
   type EntryType,
   type GoalObjective,
   type Habit,
   type JournalEntry,
   type KeyResult,
+  type MediaBlobRecord,
   type PeriodicReview,
 } from './schema';
 
@@ -453,4 +459,64 @@ export async function upsertReview(input: {
   await markShardsDirty([reviewShardPath(yearKey)]);
   notifyLocalChange();
   return review;
+}
+
+/* ========================= DIARY & MEDIA ========================= */
+
+export async function upsertDiaryEntry(input: {
+  dateKey: string;
+  title: string;
+  emojis: string[];
+  blocks: DiaryBlock[];
+}): Promise<DiaryEntry> {
+  const id = input.dateKey;
+  const existing = await db.diaryEntries.get(id);
+  const stamp = nowIso();
+  const cleanBlocks: DiaryBlock[] = input.blocks.map((b) =>
+    b.kind === 'text'
+      ? { id: b.id, kind: 'text', html: sanitizeDiaryHtml(b.html) }
+      : { id: b.id, kind: 'image', mediaId: b.mediaId, caption: b.caption?.trim() || undefined }
+  );
+  const entry: DiaryEntry = {
+    id,
+    dateKey: input.dateKey,
+    monthKey: input.dateKey.slice(0, 7),
+    title: input.title.trim(),
+    emojis: Array.from(new Set(input.emojis.filter((e) => e.trim().length > 0))),
+    blocks: cleanBlocks,
+    createdAt: existing?.createdAt ?? stamp,
+    updatedAt: stamp,
+    deletedAt: null,
+  };
+  await db.diaryEntries.put(entry);
+  await markDemoFalseIfNeeded();
+  await markShardsDirty([diaryShardPath(entry.dateKey)]);
+  notifyLocalChange();
+  return entry;
+}
+
+export async function softDeleteDiaryEntry(dateKey: string): Promise<void> {
+  const existing = await db.diaryEntries.get(dateKey);
+  if (!existing) return;
+  const stamp = nowIso();
+  await db.diaryEntries.put({ ...existing, deletedAt: stamp, updatedAt: stamp });
+  await markShardsDirty([diaryShardPath(dateKey)]);
+  notifyLocalChange();
+}
+
+export async function saveMediaBlob(
+  input: Omit<MediaBlobRecord, 'createdAt' | 'updatedAt' | 'deletedAt'>
+): Promise<MediaBlobRecord> {
+  const stamp = nowIso();
+  const record: MediaBlobRecord = {
+    ...input,
+    createdAt: stamp,
+    updatedAt: stamp,
+    deletedAt: null,
+  };
+  await db.mediaBlobs.put(record);
+  await markDemoFalseIfNeeded();
+  await markShardsDirty([mediaBlobPath(record)]);
+  notifyLocalChange();
+  return record;
 }

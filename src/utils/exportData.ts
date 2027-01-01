@@ -1,4 +1,4 @@
-import { db, type GoalObjective, type Habit, type HabitLog, type JournalEntry, type KeyResult, type PeriodicReview } from '../db/schema';
+import { db, type DiaryEntry, type GoalObjective, type Habit, type HabitLog, type JournalEntry, type KeyResult, type MediaBlobRecord, type PeriodicReview } from '../db/schema';
 import { formatDateViShort, nowIso, todayKey } from './date';
 
 function csvCell(val: unknown): string {
@@ -30,6 +30,8 @@ export interface FullBackupV2 {
   goals: GoalObjective[];
   keyResults: KeyResult[];
   reviews: PeriodicReview[];
+  diaryEntries?: DiaryEntry[];
+  mediaBlobs?: MediaBlobRecord[];
 }
 
 export async function exportFullBackupJSON(): Promise<void> {
@@ -42,6 +44,8 @@ export async function exportFullBackupJSON(): Promise<void> {
     goals: await db.goals.toArray(),
     keyResults: await db.keyResults.toArray(),
     reviews: await db.reviews.toArray(),
+    diaryEntries: await db.diaryEntries.toArray(),
+    mediaBlobs: await db.mediaBlobs.toArray(),
   };
   downloadTextFile(
     `bujohabit-backup-${todayKey()}.json`,

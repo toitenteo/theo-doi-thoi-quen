@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowUpDown, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Plus, SlidersHorizontal } from 'lucide-react';
 import {
   calcPeriodCompletionPct,
   getCurrentStreak,
@@ -46,7 +46,7 @@ export function HabitsView({
   isDark,
   onOpenHabitModal,
 }: HabitsViewProps) {
-  const [period, setPeriod] = useState<ReportPeriod>('year');
+  const [period, setPeriod] = useState<ReportPeriod>('month');
   const [anchorDate, setAnchorDate] = useState(() => {
     const n = new Date();
     return new Date(n.getFullYear(), n.getMonth(), n.getDate());
@@ -54,6 +54,8 @@ export function HabitsView({
   const [sortByPct, setSortByPct] = useState(true);
   const [showArchived, setShowArchived] = useState(false);
   const [goalFilter, setGoalFilter] = useState('all');
+  const [showTrend, setShowTrend] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
 
   const today = new Date();
   const todayStr = todayKey();
@@ -133,7 +135,7 @@ export function HabitsView({
     return withPct;
   }, [habits, showArchived, goalFilter, logLookup, startDate, endDate, sortByPct, keyResults]);
 
-  // 4 KPIs
+  // 4 KPIs in slim strip
   const todayOverall = getDailyOverallPct(activeHabits, logLookup, todayStr);
   const longestAll = activeHabits.reduce((m, h) => Math.max(m, getLongestStreak(h, logLookup)), 0);
   const avgPeriodPct =
@@ -165,102 +167,33 @@ export function HabitsView({
     return 'Hằng ngày';
   };
 
+  const hasActiveFilter = goalFilter !== 'all' || showArchived || !sortByPct;
+
   return (
     <div className="stack-md">
-      {/* 4 KPI Cards */}
-      <div className="kpi-grid">
-        <div className="kpi-card">
-          <div style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>Hôm nay</div>
-          <div className="kpi-value" style={{ color: 'var(--accent-sage)' }}>{todayOverall}%</div>
+      {/* 1. Slim 1-row Stat Strip */}
+      <div className="stat-strip">
+        <div className="stat-strip-item">
+          <span className="stat-strip-val mono" style={{ color: 'var(--accent-sage)' }}>{todayOverall}%</span>
+          <span className="stat-strip-lbl">Hôm nay</span>
         </div>
-        <div className="kpi-card">
-          <div style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>Trung bình kỳ xem</div>
-          <div className="kpi-value">{avgPeriodPct}%</div>
+        <div className="stat-strip-item">
+          <span className="stat-strip-val mono">{avgPeriodPct}%</span>
+          <span className="stat-strip-lbl">TB kỳ</span>
         </div>
-        <div className="kpi-card">
-          <div style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>Kỷ lục chuỗi</div>
-          <div className="kpi-value" style={{ color: 'var(--accent-ochre)' }}>{longestAll}</div>
+        <div className="stat-strip-item">
+          <span className="stat-strip-val mono" style={{ color: 'var(--accent-ochre)' }}>{longestAll}</span>
+          <span className="stat-strip-lbl">Kỷ lục</span>
         </div>
-        <div className="kpi-card">
-          <div style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>Thói quen hoạt động</div>
-          <div className="kpi-value">{activeHabits.length}</div>
+        <div className="stat-strip-item">
+          <span className="stat-strip-val mono">{activeHabits.length}</span>
+          <span className="stat-strip-lbl">Đang bật</span>
         </div>
       </div>
 
-      {/* 14-day SVG Trend Chart */}
-      <div className="paper-card">
-        <div className="section-heading">
-          <h3 className="section-title" style={{ fontSize: 14.5 }}>
-            Xu hướng hoàn thành 14 ngày gần nhất
-          </h3>
-          <span className="pill mono">0% – 100%</span>
-        </div>
-        <svg viewBox="0 0 560 120" style={{ width: '100%', height: 120, display: 'block' }}>
-          {[0, 50, 100].map((v) => {
-            const y = 96 - (v / 100) * 80;
-            return (
-              <g key={v}>
-                <line
-                  x1="28"
-                  x2="552"
-                  y1={y}
-                  y2={y}
-                  stroke="var(--border-hairline)"
-                  strokeDasharray="3 3"
-                />
-                <text x="2" y={y + 3} fontSize="9" fill="var(--ink-muted)" fontFamily="var(--font-mono)">
-                  {v}%
-                </text>
-              </g>
-            );
-          })}
-          {(() => {
-            const pts = trend14.map((d, i) => {
-              const x = 36 + (i / 13) * 510;
-              const y = 96 - (d.pct / 100) * 80;
-              return { ...d, x, y };
-            });
-            const polyline = pts.map((p) => `${p.x},${p.y}`).join(' ');
-            const area = `M ${pts[0].x},96 L ${pts.map((p) => `${p.x},${p.y}`).join(' L ')} L ${pts[pts.length - 1].x},96 Z`;
-            return (
-              <>
-                <path d={area} fill="var(--accent-sage)" fillOpacity="0.14" />
-                <polyline
-                  fill="none"
-                  stroke="var(--accent-sage)"
-                  strokeWidth="2.2"
-                  strokeLinejoin="round"
-                  strokeLinecap="round"
-                  points={polyline}
-                />
-                {pts.map((p, idx) => (
-                  <g key={p.dateKey}>
-                    <circle cx={p.x} cy={p.y} r="3.2" fill="var(--accent-sage)">
-                      <title>{`${formatDateViShort(p.dateKey)}: ${p.pct}%`}</title>
-                    </circle>
-                    {idx % 2 === 1 && (
-                      <text
-                        x={p.x}
-                        y="113"
-                        textAnchor="middle"
-                        fontSize="9"
-                        fill="var(--ink-muted)"
-                        fontFamily="var(--font-mono)"
-                      >
-                        {p.label}
-                      </text>
-                    )}
-                  </g>
-                ))}
-              </>
-            );
-          })()}
-        </svg>
-      </div>
-
-      {/* Period & Filter Controls */}
-      <div className="paper-card-subtle stack-sm">
-        <div className="row-between" style={{ flexWrap: 'wrap' }}>
+      {/* 2. Period Controls + Collapsible Filter Toggle */}
+      <div className="stack-sm">
+        <div className="row-between" style={{ flexWrap: 'wrap', gap: 8 }}>
           <div className="segment-bar">
             {(
               [
@@ -280,27 +213,42 @@ export function HabitsView({
             ))}
           </div>
 
-          <div className="row-gap">
-            <button type="button" className="btn btn-sm btn-icon" onClick={() => navigatePeriod(-1)}>
-              <ChevronLeft size={14} />
-            </button>
+          <div className="row-gap" style={{ gap: 6 }}>
             <button
               type="button"
-              className="btn btn-sm mono"
-              onClick={() => setAnchorDate(new Date(today.getFullYear(), today.getMonth(), today.getDate()))}
+              className={`btn btn-sm ${showFilters || hasActiveFilter ? 'btn-primary' : ''}`}
+              onClick={() => setShowFilters((v) => !v)}
             >
-              {periodLabel}
+              <SlidersHorizontal size={13} />
+              <span>Lọc</span>
             </button>
-            <button type="button" className="btn btn-sm btn-icon" onClick={() => navigatePeriod(1)}>
-              <ChevronRight size={14} />
+            <button type="button" className="btn btn-sm" onClick={() => onOpenHabitModal(null)}>
+              <Plus size={13} /> Mới
             </button>
           </div>
         </div>
 
-        <div className="row-between" style={{ flexWrap: 'wrap' }}>
-          <div className="row-gap" style={{ flexWrap: 'wrap', minWidth: 0, maxWidth: '100%' }}>
+        <div className="row-between">
+          <button type="button" className="btn btn-ghost btn-sm btn-icon" onClick={() => navigatePeriod(-1)} aria-label="Kỳ trước">
+            <ChevronLeft size={15} />
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm mono"
+            style={{ fontWeight: 700 }}
+            onClick={() => setAnchorDate(new Date(today.getFullYear(), today.getMonth(), today.getDate()))}
+          >
+            {periodLabel}
+          </button>
+          <button type="button" className="btn btn-ghost btn-sm btn-icon" onClick={() => navigatePeriod(1)} aria-label="Kỳ sau">
+            <ChevronRight size={15} />
+          </button>
+        </div>
+
+        {showFilters && (
+          <div className="paper-card-subtle row-gap" style={{ flexWrap: 'wrap', padding: '10px 12px' }}>
             <button type="button" className="btn btn-sm" onClick={() => setSortByPct((v) => !v)}>
-              <ArrowUpDown size={13} /> {sortByPct ? 'Xếp theo % cao nhất' : 'Thứ tự mặc định'}
+              <ArrowUpDown size={13} /> {sortByPct ? 'Xếp theo % cao' : 'Thứ tự mặc định'}
             </button>
 
             <select
@@ -328,38 +276,28 @@ export function HabitsView({
               Hiện đã lưu trữ
             </label>
           </div>
-
-          <button type="button" className="btn btn-sm btn-primary" onClick={() => onOpenHabitModal(null)}>
-            <Plus size={13} /> Thói quen mới
-          </button>
-        </div>
+        )}
       </div>
 
-      {/* Heatmap Cards */}
+      {/* 3. Heatmap Cards (immediately visible on tab open!) */}
       {visibleHabits.length === 0 ? (
         <div className="empty-state">Không có thói quen nào khớp bộ lọc hiện tại.</div>
       ) : (
-        <div className="stack-md">
+        <div className="stack-sm">
           {visibleHabits.map(({ habit, pct, streak, bestStreak }) => {
             const pal = COLOR_PALETTES[habit.color] ?? COLOR_PALETTES.sky;
             return (
-              <div key={habit.id} className="paper-card" style={{ padding: 14 }}>
+              <div key={habit.id} className="paper-card" style={{ padding: '12px 14px' }}>
                 <div
                   className="row-between"
-                  style={{
-                    marginBottom: 10,
-                    padding: '6px 10px',
-                    background: 'var(--bg-subtle)',
-                    borderRadius: 9,
-                    cursor: 'pointer',
-                  }}
+                  style={{ marginBottom: 10, cursor: 'pointer' }}
                   onClick={() => onOpenHabitModal(habit)}
                 >
                   <div className="row-gap" style={{ minWidth: 0 }}>
                     <span
                       style={{
-                        width: 11,
-                        height: 11,
+                        width: 10,
+                        height: 10,
                         borderRadius: '50%',
                         background: pal.hex,
                         flexShrink: 0,
@@ -368,7 +306,11 @@ export function HabitsView({
                     <div style={{ minWidth: 0 }}>
                       <div style={{ fontWeight: 700, fontSize: 13.5 }}>
                         {habit.name}{' '}
-                        {habit.archived && <span className="pill">Đã lưu trữ</span>}
+                        {habit.archived && (
+                          <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--ink-muted)' }}>
+                            (Đã lưu trữ)
+                          </span>
+                        )}
                       </div>
                       <div style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
                         {habit.subtitle || `${habit.target} ${habit.unit}`} · {frequencyBadge(habit)}
@@ -376,21 +318,18 @@ export function HabitsView({
                     </div>
                   </div>
                   <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                    <div className="mono" style={{ fontSize: 16, fontWeight: 700, color: pal.hex }}>
+                    <div className="mono" style={{ fontSize: 15.5, fontWeight: 700, color: pal.hex }}>
                       {pct}%
                     </div>
                     <div className="mono" style={{ fontSize: 10.5, color: 'var(--ink-muted)' }}>
-                      🔥 {streak} · Kỷ lục {bestStreak} {getStreakUnit(habit)}
+                      🔥 {streak} · Max {bestStreak} {getStreakUnit(habit)}
                     </div>
                   </div>
                 </div>
 
-                {/* Year Heatmap (53 x 7) */}
                 {period === 'year' && (
                   <YearHeatmap habit={habit} year={anchorDate.getFullYear()} lookup={logLookup} isDark={isDark} />
                 )}
-
-                {/* Month Heatmap */}
                 {period === 'month' && (
                   <MonthHeatmap
                     habit={habit}
@@ -400,8 +339,6 @@ export function HabitsView({
                     isDark={isDark}
                   />
                 )}
-
-                {/* Week Heatmap */}
                 {period === 'week' && (
                   <WeekHeatmap habit={habit} monday={startDate} lookup={logLookup} isDark={isDark} />
                 )}
@@ -410,6 +347,85 @@ export function HabitsView({
           })}
         </div>
       )}
+
+      {/* 4. Collapsible 14-day SVG Trend Chart (collapsed by default) */}
+      <section className="paper-card-subtle" style={{ padding: '10px 14px' }}>
+        <button
+          type="button"
+          className="collapsible-header-btn"
+          aria-expanded={showTrend}
+          onClick={() => setShowTrend((v) => !v)}
+        >
+          <span className="section-title" style={{ fontSize: 13.5 }}>
+            Xu hướng 14 ngày gần nhất
+          </span>
+          {showTrend ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+        </button>
+
+        {showTrend && (
+          <svg viewBox="0 0 560 120" style={{ width: '100%', height: 120, display: 'block', marginTop: 10 }}>
+            {[0, 50, 100].map((v) => {
+              const y = 96 - (v / 100) * 80;
+              return (
+                <g key={v}>
+                  <line
+                    x1="28"
+                    x2="552"
+                    y1={y}
+                    y2={y}
+                    stroke="var(--border-hairline)"
+                    strokeDasharray="3 3"
+                  />
+                  <text x="2" y={y + 3} fontSize="9" fill="var(--ink-muted)" fontFamily="var(--font-mono)">
+                    {v}%
+                  </text>
+                </g>
+              );
+            })}
+            {(() => {
+              const pts = trend14.map((d, i) => {
+                const x = 36 + (i / 13) * 510;
+                const y = 96 - (d.pct / 100) * 80;
+                return { ...d, x, y };
+              });
+              const polyline = pts.map((p) => `${p.x},${p.y}`).join(' ');
+              const area = `M ${pts[0].x},96 L ${pts.map((p) => `${p.x},${p.y}`).join(' L ')} L ${pts[pts.length - 1].x},96 Z`;
+              return (
+                <>
+                  <path d={area} fill="var(--accent-sage)" fillOpacity="0.14" />
+                  <polyline
+                    fill="none"
+                    stroke="var(--accent-sage)"
+                    strokeWidth="2.2"
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                    points={polyline}
+                  />
+                  {pts.map((p, idx) => (
+                    <g key={p.dateKey}>
+                      <circle cx={p.x} cy={p.y} r="3.2" fill="var(--accent-sage)">
+                        <title>{`${formatDateViShort(p.dateKey)}: ${p.pct}%`}</title>
+                      </circle>
+                      {idx % 2 === 1 && (
+                        <text
+                          x={p.x}
+                          y="113"
+                          textAnchor="middle"
+                          fontSize="9"
+                          fill="var(--ink-muted)"
+                          fontFamily="var(--font-mono)"
+                        >
+                          {p.label}
+                        </text>
+                      )}
+                    </g>
+                  ))}
+                </>
+              );
+            })()}
+          </svg>
+        )}
+      </section>
     </div>
   );
 }
@@ -497,7 +513,7 @@ function MonthHeatmap({
             key={key}
             title={`${formatDateViShort(key)} — ${val}/${habit.target} ${habit.unit}`}
             style={{
-              height: 32,
+              height: 30,
               borderRadius: 7,
               background: bg,
               display: 'flex',

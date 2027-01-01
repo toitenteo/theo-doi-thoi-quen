@@ -25,7 +25,7 @@ import {
   isLegacyV1Payload,
   seedDemoData,
 } from '../../db/legacyImport';
-import { db, markShardsDirty } from '../../db/schema';
+import { db, entryShardPath, markShardsDirty } from '../../db/schema';
 import { GitHubSyncProvider } from '../../sync/githubProvider';
 import {
   loadGitHubConfig,
@@ -68,6 +68,7 @@ export function SettingsView({
   const [branch, setBranch] = useState(existingCfg?.branch ?? 'main');
   const [token, setToken] = useState(existingCfg?.token ?? '');
   const [autoSync, setAutoSync] = useState(existingCfg?.autoSync ?? true);
+  const [syncMedia, setSyncMedia] = useState(existingCfg?.syncMedia !== false);
   const [showToken, setShowToken] = useState(false);
 
   const [testing, setTesting] = useState(false);
@@ -93,14 +94,14 @@ export function SettingsView({
 
   useEffect(() => {
     if (!showQr) return;
-    const payload: Record<string, string> = { owner, repo, branch };
+    const payload: Record<string, string | boolean> = { owner, repo, branch, syncMedia };
     if (includeTokenInQr && token) {
       payload.token = token;
     }
     const encoded = encodeURIComponent(JSON.stringify(payload));
     const url = `${window.location.origin}${window.location.pathname}#sync-setup=${encoded}`;
     void QRCode.toDataURL(url, { width: 220, margin: 2 }).then(setQrDataUrl);
-  }, [showQr, includeTokenInQr, owner, repo, branch, token]);
+  }, [showQr, includeTokenInQr, owner, repo, branch, token, syncMedia]);
 
   const handleTestConnection = async () => {
     if (!owner.trim() || !repo.trim() || !token.trim()) {
@@ -109,7 +110,7 @@ export function SettingsView({
     }
     setTesting(true);
     setTestResult(null);
-    const provider = new GitHubSyncProvider({ owner, repo, branch, token, autoSync });
+    const provider = new GitHubSyncProvider({ owner, repo, branch, token, autoSync, syncMedia });
     const res = await provider.testConnection();
     setTesting(false);
     if (res.ok) {
@@ -134,6 +135,7 @@ export function SettingsView({
       branch: branch.trim() || 'main',
       token: token.trim(),
       autoSync,
+      syncMedia,
     });
     const ok = await syncManager.syncNow('pull-and-push');
     onToast(ok ? 'Đã lưu cấu hình & đồng bộ thành công!' : 'Đã lưu cấu hình nhưng đồng bộ gặp lỗi');
@@ -158,20 +160,50 @@ export function SettingsView({
         (parsed as Partial<FullBackupV2>).schemaVersion === 2
       ) {
         const v2 = parsed as FullBackupV2;
+        const dirtySet = new Set<string>(['meta/habits.json', 'meta/goals.json']);
         await db.transaction(
           'rw',
-          [db.habits, db.habitLogs, db.entries, db.goals, db.keyResults, db.reviews],
+          [
+            db.habits,
+            db.habitLogs,
+            db.entries,
+            db.goals,
+            db.keyResults,
+            db.reviews,
+            db.diaryEntries,
+            db.mediaBlobs,
+          ],
           async () => {
             if (Array.isArray(v2.habits)) await db.habits.bulkPut(v2.habits);
-            if (Array.isArray(v2.habitLogs)) await db.habitLogs.bulkPut(v2.habitLogs);
-            if (Array.isArray(v2.entries)) await db.entries.bulkPut(v2.entries);
+            if (Array.isArray(v2.habitLogs)) {
+              await db.habitLogs.bulkPut(v2.habitLogs);
+              v2.habitLogs.forEach((l) => dirtySet.add(`logs/${l.monthKey}.json`));
+            }
+            if (Array.isArray(v2.entries)) {
+              await db.entries.bulkPut(v2.entries);
+              v2.entries.forEach((entry) => dirtySet.add(entryShardPath(entry)));
+            }
             if (Array.isArray(v2.goals)) await db.goals.bulkPut(v2.goals);
             if (Array.isArray(v2.keyResults)) await db.keyResults.bulkPut(v2.keyResults);
-            if (Array.isArray(v2.reviews)) await db.reviews.bulkPut(v2.reviews);
+            if (Array.isArray(v2.reviews)) {
+              await db.reviews.bulkPut(v2.reviews);
+              v2.reviews.forEach((r) => dirtySet.add(`plans/reviews-${r.yearKey}.json`));
+            }
+            if (Array.isArray(v2.diaryEntries)) {
+              await db.diaryEntries.bulkPut(v2.diaryEntries);
+              v2.diaryEntries.forEach((d) => dirtySet.add(`diary/${d.monthKey}.json`));
+            }
+            if (Array.isArray(v2.mediaBlobs)) {
+              await db.mediaBlobs.bulkPut(v2.mediaBlobs);
+              v2.mediaBlobs.forEach((m) => {
+                const ext = m.mimeType === 'image/webp' ? 'webp' : 'jpg';
+                dirtySet.add(`media/${m.monthKey}/${m.id}.${ext}`);
+              });
+            }
           }
         );
-        await markShardsDirty(['meta/habits.json', 'meta/goals.json']);
-        onToast('Đã khôi phục bản sao lưu BuJoHabit v2 thành công!');
+        await markShardsDirty(Array.from(dirtySet));
+        onToast('Đã khôi phục bản sao lưu BuJoHabit v2 (kèm Nhật ký & Ảnh)!');
         return;
       }
 
@@ -305,6 +337,15 @@ export function SettingsView({
             <span>Auto-sync thông minh (tự pull khi mở app, gom thay đổi rồi push sau 8 giây)</span>
           </label>
 
+          <label className="row-gap" style={{ fontSize: 12.5, cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={syncMedia}
+              onChange={(e) => setSyncMedia(e.target.checked)}
+            />
+            <span>Đồng bộ ảnh nhật ký lên thư mục <code className="mono">media/</code> trên repo Private (ảnh đã nén nhẹ ~100–200KB)</span>
+          </label>
+
           {testResult && (
             <div
               className="paper-card-subtle"
@@ -419,7 +460,7 @@ export function SettingsView({
             </h3>
             <p style={{ margin: '3px 0 0', fontSize: 12.5, color: 'var(--ink-secondary)' }}>
               Tự nhập API Key để AI phân tích thói quen, việc dời nhiều lần và gợi ý trọng tâm ở mục{' '}
-              <strong>Plan → Review &amp; Migration</strong>.
+              <strong>Kế hoạch → Tổng kết</strong>.
             </p>
           </div>
           <span className="pill">

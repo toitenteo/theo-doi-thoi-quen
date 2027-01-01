@@ -1,4 +1,5 @@
 import type {
+  DiaryEntry,
   GoalObjective,
   Habit,
   HabitLog,
@@ -88,6 +89,12 @@ export interface ReviewsShardPayload {
   schemaVersion: 2;
   yearKey: string;
   reviews: PeriodicReview[];
+}
+
+export interface DiaryShardPayload {
+  schemaVersion: 2;
+  monthKey: string;
+  entries: DiaryEntry[];
 }
 
 export interface ManifestPayload {

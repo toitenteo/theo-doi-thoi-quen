@@ -9,11 +9,13 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  DiaryEntry,
   GoalObjective,
   Habit,
   HabitLog,
   JournalEntry,
   KeyResult,
+  MediaBlobRecord,
   PeriodicReview,
 } from '../db/schema';
 import { toDateKey } from '../utils/date';
@@ -44,6 +46,8 @@ interface ExportCenterModalProps {
   goals: GoalObjective[];
   keyResults: KeyResult[];
   reviews: PeriodicReview[];
+  diaryEntries?: DiaryEntry[];
+  mediaBlobs?: MediaBlobRecord[];
   onToast: (msg: string) => void;
 }
 
@@ -68,6 +72,8 @@ export function ExportCenterModal({
   goals,
   keyResults,
   reviews,
+  diaryEntries = [],
+  mediaBlobs = [],
   onToast,
 }: ExportCenterModalProps) {
   const initialRange = useMemo(() => {
@@ -87,6 +93,7 @@ export function ExportCenterModal({
   const [format, setFormat] = useState<'a4' | 'a5'>('a4');
   const [paperTheme, setPaperTheme] = useState<'warm' | 'clean'>('warm');
   const [includeAiFeedback, setIncludeAiFeedback] = useState(false);
+  const [includeDiary, setIncludeDiary] = useState(true);
   const [includeBlankPages, setIncludeBlankPages] = useState(false);
   const [blankPages, setBlankPages] = useState<BlankPageConfig>({ ...DEFAULT_BLANK_PAGES });
 
@@ -100,8 +107,8 @@ export function ExportCenterModal({
   }, [open]);
 
   const rawSnapshot = useMemo(
-    () => ({ habits, habitLogs, entries, goals, keyResults, reviews }),
-    [habits, habitLogs, entries, goals, keyResults, reviews]
+    () => ({ habits, habitLogs, entries, goals, keyResults, reviews, diaryEntries, mediaBlobs }),
+    [habits, habitLogs, entries, goals, keyResults, reviews, diaryEntries, mediaBlobs]
   );
 
   const resolvedRange = useMemo(
@@ -130,6 +137,7 @@ export function ExportCenterModal({
     format,
     paperTheme,
     includeAiFeedback,
+    includeDiary,
     includeBlankPages: format === 'a5' && includeBlankPages,
     blankPages,
     bookTitle: bookTitle.trim() || 'Sổ Bullet Journal',
@@ -256,9 +264,10 @@ export function ExportCenterModal({
                 <strong>{resolvedRange.label}</strong>
               </span>
               <span className="mono" style={{ fontSize: 11.5 }}>
-                {dataset.months.length} tháng · {dataset.dailyDates.length} ngày có ghi chép ·{' '}
-                {dataset.dailyEntries.length} mục · {dataset.habits.length} thói quen ·{' '}
-                {dataset.goals.length} mục tiêu · {dataset.reviews.length} review
+                {dataset.months.length} tháng · {dataset.dailyDates.length} ngày ·{' '}
+                {dataset.dailyEntries.length} mục · {dataset.diaryEntries.length} nhật ký ·{' '}
+                {dataset.habits.length} thói quen · {dataset.goals.length} mục tiêu ·{' '}
+                {dataset.reviews.length} review
               </span>
             </div>
           </div>
@@ -334,7 +343,7 @@ export function ExportCenterModal({
                   Sổ tay BuJo Giấy (HTML / PDF)
                 </div>
                 <div style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>
-                  Bìa sổ, Mục lục, Key, OKR, Lưới Habit, Review &amp; Daily Log theo dòng thời gian
+                  Bìa sổ, Mục lục, Key, OKR, Lưới Habit, Review, Nhật ký &amp; Ảnh và Daily Log
                 </div>
               </div>
             </div>
@@ -384,6 +393,15 @@ export function ExportCenterModal({
                 </div>
               </div>
             </div>
+
+            <label className="row-gap" style={{ fontSize: 12.5, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={includeDiary}
+                onChange={(e) => setIncludeDiary(e.target.checked)}
+              />
+              <span>Bao gồm trang Nhật ký &amp; Ảnh ({dataset.diaryEntries.length} trang)</span>
+            </label>
 
             <label className="row-gap" style={{ fontSize: 12.5, cursor: 'pointer' }}>
               <input

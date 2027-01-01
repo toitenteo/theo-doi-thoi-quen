@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Calendar,
+  CalendarRange,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -52,8 +53,9 @@ import {
   toMonthKey,
   toWeekKey,
 } from '../../utils/date';
+import { GoalsView } from '../goals/GoalsView';
 
-type PlanSubTab = 'weekly' | 'monthly' | 'future' | 'review';
+type PlanSubTab = 'weekly' | 'monthly' | 'goals_future' | 'review';
 
 interface PlanViewProps {
   habits: Habit[];
@@ -71,6 +73,7 @@ interface PlanViewProps {
       type?: EntryType;
       dateKey?: string | null;
       futureMonth?: string | null;
+      goalKrId?: string | null;
     }
   ) => void;
   onToast: (msg: string) => void;
@@ -157,29 +160,27 @@ export function PlanView({
 
   return (
     <div className="stack-md">
-      {/* Sub-navigation bar */}
-      <div className="row-between" style={{ flexWrap: 'wrap' }}>
-        <div className="segment-bar" role="tablist">
-          {(
-            [
-              ['weekly', 'Weekly'],
-              ['monthly', 'Monthly'],
-              ['future', 'Future Log'],
-              ['review', 'Review & Migration'],
-            ] as const
-          ).map(([k, label]) => (
-            <button
-              key={k}
-              type="button"
-              role="tab"
-              aria-selected={subTab === k}
-              className={`segment-btn ${subTab === k ? 'active' : ''}`}
-              onClick={() => setSubTab(k)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+      {/* Sub-navigation bar: 4 crisp segments merging Plan + Goals */}
+      <div className="segment-bar segment-bar-full" role="tablist">
+        {(
+          [
+            ['weekly', 'Tuần'],
+            ['monthly', 'Tháng'],
+            ['goals_future', 'Mục tiêu & TL'],
+            ['review', 'Tổng kết'],
+          ] as const
+        ).map(([k, label]) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={subTab === k}
+            className={`segment-btn ${subTab === k ? 'active' : ''}`}
+            onClick={() => setSubTab(k)}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
       {/* ===================== 1. WEEKLY LOG ===================== */}
@@ -507,86 +508,104 @@ export function PlanView({
         </div>
       )}
 
-      {/* ===================== 3. FUTURE LOG ===================== */}
-      {subTab === 'future' && (
+      {/* ===================== 3. GOALS & FUTURE LOG ===================== */}
+      {subTab === 'goals_future' && (
         <div className="stack-md">
-          <div className="paper-card-subtle">
+          <GoalsView
+            embedded
+            goals={goals}
+            keyResults={keyResults}
+            habits={habits}
+            habitLogs={habitLogs}
+            entries={entries}
+            onOpenEntryModal={(entry, defaults) => onOpenEntryModal(entry, defaults)}
+            onToast={onToast}
+          />
+
+          <div className="section-divider" />
+
+          <section className="stack-sm">
+            <div className="section-heading" style={{ marginBottom: 2 }}>
+              <h2 className="section-title">
+                <CalendarRange size={16} color="var(--accent-sage)" />
+                Future Log (&lt;) — 6 tháng tới
+              </h2>
+            </div>
             <p style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-secondary)' }}>
-              <strong>Future Log (&lt;)</strong> lưu các sự kiện và việc dự kiến trong 6 tháng tới. Khi tới kỳ,
-              chạm <strong>&gt; Đưa vào Hôm nay</strong> để kéo về Daily Log.
+              Lưu các sự kiện và việc dự kiến trong 6 tháng tới. Khi tới kỳ, chạm <strong>&gt; Hôm nay</strong> để kéo về sổ ngày.
             </p>
-          </div>
 
-          <div className="future-months-grid">
-            {futureMonths.map((mKey) => {
-              const items = activeEntries.filter(
-                (e) => e.futureMonth === mKey && e.status !== 'cancelled'
-              );
-              return (
-                <div key={mKey} className="paper-card" style={{ padding: 14 }}>
-                  <div className="row-between" style={{ marginBottom: 10 }}>
-                    <h3 className="section-title" style={{ fontSize: 14.5 }}>
-                      {formatMonthVi(mKey)}
-                    </h3>
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() =>
-                        onOpenEntryModal(null, { type: 'task', dateKey: null, futureMonth: mKey })
-                      }
-                    >
-                      <Plus size={12} /> Thêm
-                    </button>
-                  </div>
-
-                  {items.length === 0 ? (
-                    <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>Chưa có dự kiến</div>
-                  ) : (
-                    <div className="stack-sm">
-                      {items.map((item) => (
-                        <div
-                          key={item.id}
-                          style={{
-                            padding: '8px 10px',
-                            background: 'var(--bg-subtle)',
-                            borderRadius: 8,
-                            display: 'flex',
-                            flexDirection: 'column',
-                            gap: 6,
-                          }}
-                        >
-                          <div
-                            style={{ fontSize: 12.5, fontWeight: 500, cursor: 'pointer' }}
-                            onClick={() => onOpenEntryModal(item)}
-                          >
-                            <span
-                              className="mono"
-                              style={{ color: 'var(--accent-terracotta)', marginRight: 6 }}
-                            >
-                              &lt;
-                            </span>
-                            {item.title}
-                          </div>
-                          <div className="row-gap" style={{ justifyContent: 'flex-end' }}>
-                            <button
-                              type="button"
-                              className="btn btn-sm"
-                              onClick={async () => {
-                                await migrateEntryToDate(item.id, today);
-                                onToast('Đã kéo từ Future Log vào Hôm nay');
-                              }}
-                            >
-                              &gt; Hôm nay
-                            </button>
-                          </div>
-                        </div>
-                      ))}
+            <div className="future-months-grid">
+              {futureMonths.map((mKey) => {
+                const items = activeEntries.filter(
+                  (e) => e.futureMonth === mKey && e.status !== 'cancelled'
+                );
+                return (
+                  <div key={mKey} className="paper-card" style={{ padding: 14 }}>
+                    <div className="row-between" style={{ marginBottom: 10 }}>
+                      <h3 className="section-title" style={{ fontSize: 14.5 }}>
+                        {formatMonthVi(mKey)}
+                      </h3>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() =>
+                          onOpenEntryModal(null, { type: 'task', dateKey: null, futureMonth: mKey })
+                        }
+                      >
+                        <Plus size={12} /> Thêm
+                      </button>
                     </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+
+                    {items.length === 0 ? (
+                      <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>Chưa có dự kiến</div>
+                    ) : (
+                      <div className="stack-sm">
+                        {items.map((item) => (
+                          <div
+                            key={item.id}
+                            style={{
+                              padding: '8px 10px',
+                              background: 'var(--bg-subtle)',
+                              borderRadius: 8,
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 6,
+                            }}
+                          >
+                            <div
+                              style={{ fontSize: 12.5, fontWeight: 500, cursor: 'pointer' }}
+                              onClick={() => onOpenEntryModal(item)}
+                            >
+                              <span
+                                className="mono"
+                                style={{ color: 'var(--accent-terracotta)', marginRight: 6 }}
+                              >
+                                &lt;
+                              </span>
+                              {item.title}
+                            </div>
+                            <div className="row-gap" style={{ justifyContent: 'flex-end' }}>
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                onClick={async () => {
+                                  await migrateEntryToDate(item.id, today);
+                                  onToast('Đã kéo từ Future Log vào Hôm nay');
+                                }}
+                              >
+                                &gt; Hôm nay
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
         </div>
       )}
 

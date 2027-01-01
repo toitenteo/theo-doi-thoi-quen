@@ -189,6 +189,37 @@ export interface LegacyV1Data {
   todos?: LegacyV1Todo[];
 }
 
+export type DiaryBlock =
+  | { id: string; kind: 'text'; html: string }
+  | { id: string; kind: 'image'; mediaId: string; caption?: string };
+
+export interface DiaryEntry {
+  /** 1 page per day: id === dateKey (YYYY-MM-DD) */
+  id: string;
+  dateKey: string;
+  monthKey: string; // YYYY-MM (shard key)
+  title: string;
+  emojis: string[];
+  blocks: DiaryBlock[];
+  createdAt: string;
+  updatedAt: string;
+  deletedAt?: string | null;
+}
+
+export interface MediaBlobRecord {
+  id: string;
+  monthKey: string; // YYYY-MM
+  mimeType: string;
+  /** Raw base64 without data: prefix */
+  dataBase64: string;
+  byteSize: number;
+  width: number;
+  height: number;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt?: string | null;
+}
+
 export class BuJoDatabase extends Dexie {
   habits!: EntityTable<Habit, 'id'>;
   habitLogs!: EntityTable<HabitLog, 'id'>;
@@ -196,6 +227,8 @@ export class BuJoDatabase extends Dexie {
   goals!: EntityTable<GoalObjective, 'id'>;
   keyResults!: EntityTable<KeyResult, 'id'>;
   reviews!: EntityTable<PeriodicReview, 'id'>;
+  diaryEntries!: EntityTable<DiaryEntry, 'id'>;
+  mediaBlobs!: EntityTable<MediaBlobRecord, 'id'>;
   settings!: EntityTable<AppSettingsRecord, 'id'>;
   syncState!: EntityTable<SyncStateRecord, 'id'>;
 
@@ -208,6 +241,18 @@ export class BuJoDatabase extends Dexie {
       goals: 'id, periodKey, status, area, updatedAt',
       keyResults: 'id, goalId, linkedHabitId, updatedAt',
       reviews: 'id, periodType, periodKey, yearKey, updatedAt',
+      settings: 'id',
+      syncState: 'id',
+    });
+    this.version(2).stores({
+      habits: 'id, archived, goalKrId, sortOrder, updatedAt',
+      habitLogs: 'id, [habitId+dateKey], habitId, dateKey, monthKey, updatedAt',
+      entries: 'id, dateKey, monthKey, futureMonth, type, status, goalKrId, updatedAt',
+      goals: 'id, periodKey, status, area, updatedAt',
+      keyResults: 'id, goalId, linkedHabitId, updatedAt',
+      reviews: 'id, periodType, periodKey, yearKey, updatedAt',
+      diaryEntries: 'id, dateKey, monthKey, updatedAt',
+      mediaBlobs: 'id, monthKey, updatedAt',
       settings: 'id',
       syncState: 'id',
     });
@@ -247,4 +292,13 @@ export function habitLogShardPath(dateKey: string): string {
 
 export function reviewShardPath(yearKey: string): string {
   return `plans/reviews-${yearKey}.json`;
+}
+
+export function diaryShardPath(dateKey: string): string {
+  return `diary/${dateKey.slice(0, 7)}.json`;
+}
+
+export function mediaBlobPath(media: Pick<MediaBlobRecord, 'id' | 'monthKey' | 'mimeType'>): string {
+  const ext = media.mimeType === 'image/webp' ? 'webp' : 'jpg';
+  return `media/${media.monthKey}/${media.id}.${ext}`;
 }
