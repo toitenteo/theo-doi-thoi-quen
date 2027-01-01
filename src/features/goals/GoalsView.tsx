@@ -26,6 +26,7 @@ interface GoalsViewProps {
   habits: Habit[];
   habitLogs: HabitLog[];
   entries: JournalEntry[];
+  embedded?: boolean;
   onOpenEntryModal: (
     entry: JournalEntry | null,
     defaults?: { type?: EntryType; dateKey?: string | null; goalKrId?: string | null }
@@ -39,6 +40,7 @@ export function GoalsView({
   habits,
   habitLogs,
   entries,
+  embedded = false,
   onOpenEntryModal,
   onToast,
 }: GoalsViewProps) {
@@ -133,15 +135,27 @@ export function GoalsView({
   };
 
   return (
-    <div className="stack-md">
-      <div className="row-between" style={{ flexWrap: 'wrap' }}>
-        <div className="chip-row">
+    <div className="stack-sm">
+      {embedded && (
+        <div className="section-heading" style={{ marginBottom: 4 }}>
+          <h2 className="section-title">
+            <Target size={16} color="var(--accent-terracotta)" />
+            Mục tiêu &amp; OKR
+          </h2>
+          <button type="button" className="btn btn-primary btn-sm" onClick={openCreateGoal}>
+            <Plus size={13} /> Mục tiêu
+          </button>
+        </div>
+      )}
+
+      <div className="row-between" style={{ flexWrap: 'wrap', gap: 8 }}>
+        <div className="chip-row" style={{ flex: '1 1 200px' }}>
           <button
             type="button"
             className={`chip ${areaFilter === 'all' ? 'active' : ''}`}
             onClick={() => setAreaFilter('all')}
           >
-            Tất cả lĩnh vực
+            Tất cả
           </button>
           {Object.entries(GOAL_AREAS).map(([k, v]) => (
             <button
@@ -155,17 +169,19 @@ export function GoalsView({
           ))}
         </div>
 
-        <button type="button" className="btn btn-primary" onClick={openCreateGoal}>
-          <Plus size={14} /> Thêm Mục tiêu (Objective)
-        </button>
+        {!embedded && (
+          <button type="button" className="btn btn-primary btn-sm" onClick={openCreateGoal}>
+            <Plus size={14} /> Thêm Mục tiêu
+          </button>
+        )}
       </div>
 
       {activeGoals.length === 0 ? (
         <div className="empty-state">
-          Chưa có Mục tiêu nào. Tạo 1 Objective năm/quý và liên kết Key Results xuống Thói quen hoặc Công việc hằng ngày.
+          Chưa có Mục tiêu nào. Tạo 1 Objective năm/quý và liên kết Key Results xuống Thói quen hoặc Công việc.
         </div>
       ) : (
-        <div className="stack-md">
+        <div className="stack-sm">
           {activeGoals.map((goal) => {
             const areaMeta = GOAL_AREAS[goal.area] ?? GOAL_AREAS.personal;
             const krs = keyResults.filter((kr) => !kr.deletedAt && kr.goalId === goal.id);
@@ -175,14 +191,16 @@ export function GoalsView({
               <div key={goal.id} className="goal-card">
                 <div className="row-between" style={{ alignItems: 'flex-start' }}>
                   <div style={{ flex: 1, minWidth: 0, cursor: 'pointer' }} onClick={() => openEditGoal(goal)}>
-                    <div className="row-gap" style={{ marginBottom: 4, flexWrap: 'wrap' }}>
-                      <span className="pill" style={{ color: areaMeta.color }}>
+                    <div className="bujo-meta-inline" style={{ marginBottom: 3 }}>
+                      <span className="meta-dot-item" style={{ color: areaMeta.color, fontWeight: 600 }}>
+                        <span className="meta-dot" style={{ background: areaMeta.color }} />
                         {areaMeta.label}
                       </span>
-                      <span className="pill mono">{goal.periodKey}</span>
+                      <span className="summary-sep">·</span>
+                      <span className="mono">{goal.periodKey}</span>
                     </div>
-                    <h3 className="section-title" style={{ fontSize: 16.5 }}>
-                      <Target size={16} color={areaMeta.color} /> {goal.title}
+                    <h3 className="section-title" style={{ fontSize: 15.5 }}>
+                      {goal.title}
                     </h3>
                     {goal.description && (
                       <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--ink-secondary)' }}>

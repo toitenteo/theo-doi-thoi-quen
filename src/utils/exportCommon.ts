@@ -8,6 +8,7 @@ import {
   type LogLookup,
 } from '../db/calculations';
 import type {
+  DiaryEntry,
   EntryStatus,
   EntryType,
   GoalObjective,
@@ -17,6 +18,7 @@ import type {
   HabitLog,
   JournalEntry,
   KeyResult,
+  MediaBlobRecord,
   PeriodicReview,
 } from '../db/schema';
 import type { TimeOfDay } from './constants';
@@ -56,6 +58,7 @@ export interface NotebookExportOptions {
   format: 'a4' | 'a5';
   paperTheme: 'warm' | 'clean';
   includeAiFeedback: boolean;
+  includeDiary?: boolean;
   includeBlankPages: boolean;
   blankPages: BlankPageConfig;
   bookTitle: string;
@@ -81,6 +84,8 @@ export interface ExportRawSnapshot {
   goals: GoalObjective[];
   keyResults: KeyResult[];
   reviews: PeriodicReview[];
+  diaryEntries?: DiaryEntry[];
+  mediaBlobs?: MediaBlobRecord[];
 }
 
 export interface ExportGoalItem {
@@ -108,6 +113,8 @@ export interface ExportDataset {
   goals: ExportGoalItem[];
   allKeyResultsById: Map<string, KeyResult>;
   reviews: PeriodicReview[];
+  diaryEntries: DiaryEntry[];
+  mediaById: Map<string, MediaBlobRecord>;
   allEntriesForStats: JournalEntry[];
   allLogsForStats: HabitLog[];
 }
@@ -200,7 +207,7 @@ export function resolveDateRange(
   preset: ExportRangePreset,
   customStart: string,
   customEnd: string,
-  snapshot: Pick<ExportRawSnapshot, 'entries' | 'habitLogs'>,
+  snapshot: Pick<ExportRawSnapshot, 'entries' | 'habitLogs' | 'diaryEntries'>,
   refDate: Date = new Date()
 ): ExportDateRange {
   const year = refDate.getFullYear();
@@ -269,6 +276,9 @@ export function resolveDateRange(
   }
   for (const l of snapshot.habitLogs) {
     if (!l.deletedAt && l.value > 0) consider(l.dateKey);
+  }
+  for (const d of snapshot.diaryEntries ?? []) {
+    if (!d.deletedAt && d.dateKey) consider(d.dateKey);
   }
 
   if (!minKey || !maxKey) {
@@ -404,6 +414,17 @@ export function collectExportDataset(
       return a.periodType.localeCompare(b.periodType);
     });
 
+  const diaryEntries = (snapshot.diaryEntries ?? [])
+    .filter((d) => !d.deletedAt && d.dateKey >= range.startDate && d.dateKey <= range.endDate)
+    .sort((a, b) => a.dateKey.localeCompare(b.dateKey));
+
+  const mediaById = new Map<string, MediaBlobRecord>();
+  for (const m of snapshot.mediaBlobs ?? []) {
+    if (!m.deletedAt) {
+      mediaById.set(m.id, m);
+    }
+  }
+
   return {
     range,
     generatedAt,
@@ -420,6 +441,8 @@ export function collectExportDataset(
     goals,
     allKeyResultsById,
     reviews,
+    diaryEntries,
+    mediaById,
     allEntriesForStats: allLiveEntries,
     allLogsForStats: allLiveLogs,
   };

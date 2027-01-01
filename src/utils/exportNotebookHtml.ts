@@ -1,6 +1,6 @@
 import { getBulletGlyph } from '../components/BulletGlyph';
 import { getDailyOverallPct, getHabitValue, isHabitDoneOnValue } from '../db/calculations';
-import type { Habit, JournalEntry, PeriodicReview } from '../db/schema';
+import type { DiaryEntry, Habit, JournalEntry, MediaBlobRecord, PeriodicReview } from '../db/schema';
 import { COLOR_PALETTES, ENTRY_TAGS, GOAL_AREAS, PRIORITIES, TIME_LABELS } from './constants';
 import {
   DAY_SHORT_VI,
@@ -9,6 +9,7 @@ import {
   formatMonthVi,
   getIsoWeekday,
 } from './date';
+import { mediaRecordToDataUrl, sanitizeDiaryHtml } from './diaryUtils';
 import {
   buildExportFileSuffix,
   formatFrequencyVi,
@@ -135,6 +136,34 @@ function renderReviewCard(review: PeriodicReview, includeAiFeedback: boolean): s
     </div>
     ${blocks.length > 0 ? `<div class="rev-grid">${blocks.join('')}</div>` : '<div class="muted-line">Chưa có ghi chép tổng kết.</div>'}
     ${aiHtml}
+  </article>`;
+}
+
+function renderDiaryCard(entry: DiaryEntry, mediaById: Map<string, MediaBlobRecord>): string {
+  const emojisHtml =
+    entry.emojis && entry.emojis.length > 0
+      ? `<span class="diary-nb-emojis">${escapeHtml(entry.emojis.join(' '))}</span>`
+      : '';
+  const blocksHtml = entry.blocks
+    .map((b) => {
+      if (b.kind === 'text') {
+        const clean = sanitizeDiaryHtml(b.html);
+        return clean ? `<div class="diary-nb-text">${clean}</div>` : '';
+      }
+      const media = mediaById.get(b.mediaId);
+      if (!media || media.deletedAt) return '';
+      return `<figure class="diary-nb-figure"><img class="diary-nb-img" src="${mediaRecordToDataUrl(media)}" alt="${escapeHtml(entry.title || 'Ảnh nhật ký')}" /></figure>`;
+    })
+    .filter(Boolean)
+    .join('');
+
+  return `<article class="diary-nb-card">
+    <div class="diary-nb-head">
+      <span class="diary-nb-date">${escapeHtml(formatDateViLong(entry.dateKey))}</span>
+      ${emojisHtml}
+    </div>
+    ${entry.title.trim() ? `<h4 class="diary-nb-title">${escapeHtml(entry.title.trim())}</h4>` : ''}
+    ${blocksHtml || '<div class="muted-line">Chưa có nội dung.</div>'}
   </article>`;
 }
 
@@ -351,12 +380,24 @@ export function buildNotebookHtml(
     reviewsByMonth.get(mk)!.push(r);
   }
 
-  // Months that actually have entries, habit logs, or reviews
+  // Group diary entries by month (when includeDiary enabled)
+  const includeDiary = options.includeDiary !== false && dataset.diaryEntries.length > 0;
+  const diaryByMonth = new Map<string, DiaryEntry[]>();
+  if (includeDiary) {
+    for (const d of dataset.diaryEntries) {
+      const mk = d.dateKey.slice(0, 7);
+      if (!diaryByMonth.has(mk)) diaryByMonth.set(mk, []);
+      diaryByMonth.get(mk)!.push(d);
+    }
+  }
+
+  // Months that actually have entries, habit logs, reviews, or diary pages
   const populatedMonths = dataset.months.filter(
     (mk) =>
       entriesByMonth.has(mk) ||
       (habitLogsByMonthHabit.get(mk)?.size ?? 0) > 0 ||
-      reviewsByMonth.has(mk)
+      reviewsByMonth.has(mk) ||
+      diaryByMonth.has(mk)
   );
 
   // Build Goals section
@@ -461,9 +502,10 @@ export function buildNotebookHtml(
         : null;
 
     const monthReviews = reviewsByMonth.get(mk) ?? [];
+    const monthDiary = diaryByMonth.get(mk) ?? [];
 
     indexLinks.push(
-      `<a href="#sec-month-${mk}"><span>${escapeHtml(label)}</span><span class="idx-meta">${monthDates.length} ngày · ${monthEntriesCount} mục${habitResult ? ` · HT ${habitResult.avgPct}%` : ''}</span></a>`
+      `<a href="#sec-month-${mk}"><span>${escapeHtml(label)}</span><span class="idx-meta">${monthDates.length} ngày · ${monthEntriesCount} mục${monthDiary.length > 0 ? ` · ${monthDiary.length} nhật ký` : ''}${habitResult ? ` · HT ${habitResult.avgPct}%` : ''}</span></a>`
     );
 
     const dailyHtml = monthDates
@@ -491,6 +533,7 @@ export function buildNotebookHtml(
         </div>
         <div class="month-stats mono">
           ${monthTasks.length > 0 ? `Việc: ${monthDoneTasks}/${monthTasks.length}` : `${monthEntriesCount} mục`}
+          ${monthDiary.length > 0 ? ` · ${monthDiary.length} nhật ký` : ''}
           ${habitResult ? ` · HT TB: ${habitResult.avgPct}%` : ''}
         </div>
       </div>
@@ -510,6 +553,17 @@ export function buildNotebookHtml(
               <h3 class="sub-heading">Tổng kết Tuần &amp; Tháng</h3>
               <div class="reviews-stack">${monthReviews
                 .map((r) => renderReviewCard(r, options.includeAiFeedback))
+                .join('')}</div>
+            </div>`
+          : ''
+      }
+
+      ${
+        monthDiary.length > 0
+          ? `<div class="sub-section">
+              <h3 class="sub-heading">Nhật ký &amp; Ảnh</h3>
+              <div class="diary-nb-stack">${monthDiary
+                .map((d) => renderDiaryCard(d, dataset.mediaById))
                 .join('')}</div>
             </div>`
           : ''
@@ -1141,6 +1195,33 @@ export function buildNotebookHtml(
     .br-box-area { height: 26mm; }
     body[data-format='a5'] .br-box-area { height: 24mm; }
     .br-free-area { flex: 1; min-height: 62mm; }
+
+    .diary-nb-stack { display: flex; flex-direction: column; gap: 10px; }
+    .diary-nb-card {
+      border: 0.8px solid var(--border);
+      border-radius: 6px;
+      padding: 10px 12px;
+      background: var(--paper-bg);
+      break-inside: avoid;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .diary-nb-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      border-bottom: 0.6px dashed var(--border);
+      padding-bottom: 4px;
+    }
+    .diary-nb-date { font-family: var(--font-mono); font-size: 0.78em; color: var(--ink-muted); font-weight: 600; }
+    .diary-nb-emojis { font-size: 1em; letter-spacing: 2px; }
+    .diary-nb-title { margin: 0; font-family: var(--font-serif); font-size: 1.05em; font-weight: 600; color: var(--ink); }
+    .diary-nb-text { font-size: 0.92em; line-height: 1.62; color: var(--ink); }
+    .diary-nb-text mark { padding: 0 2px; border-radius: 3px; }
+    .diary-nb-figure { margin: 4px 0; text-align: center; break-inside: avoid; }
+    .diary-nb-img { max-width: 100%; max-height: 110mm; border-radius: 5px; object-fit: contain; border: 0.6px solid var(--border); }
 
     /* Mobile responsive reading for A4 */
     @media screen and (max-width: 680px) {

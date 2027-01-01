@@ -14,6 +14,7 @@ import {
   markShardsDirty,
   reviewShardPath,
   type BuJoDatabase,
+  type DiaryEntry,
   type GoalObjective,
   type Habit,
   type HabitLog,
@@ -582,6 +583,64 @@ export async function seedDemoData(targetDb: BuJoDatabase = db, refDate = new Da
     deletedAt: null,
   };
 
+  // Seed 3 sample diary entries clamped inside the current month so they show on the calendar
+  const clampDayInMonth = (offsetDays: number): string => {
+    const targetDay = today.getDate() - offsetDays;
+    if (targetDay >= 1) {
+      return toDateKey(new Date(year, today.getMonth(), targetDay));
+    }
+    const maxDay = new Date(year, today.getMonth() + 1, 0).getDate();
+    return toDateKey(new Date(year, today.getMonth(), Math.min(maxDay, today.getDate() + Math.abs(targetDay) + 1)));
+  };
+  const diaryDate1 = todayStr;
+  const diaryDate2 = clampDayInMonth(2);
+  const diaryDate3 = clampDayInMonth(4);
+  const diaryDatesUnique = Array.from(new Set([diaryDate1, diaryDate2, diaryDate3]));
+  const sampleDiaryTemplates: Omit<DiaryEntry, 'id' | 'dateKey' | 'monthKey' | 'createdAt' | 'updatedAt' | 'deletedAt'>[] = [
+    {
+      title: 'Khởi đầu năm mới nhẹ nhàng',
+      emojis: ['😊', '☕', '✨'],
+      blocks: [
+        {
+          id: 'db_1',
+          kind: 'text',
+          html: 'Sáng nay ngồi uống cà phê ấm và sắp xếp lại sổ BuJo. Mình muốn giữ nhịp sống <mark data-hl="yellow" style="background-color:#FEF08A;color:#1C1B18">chậm rãi nhưng đều đặn</mark>, không ôm quá nhiều việc cùng lúc.<br/><br/>Điều quan trọng nhất tuần này là <u>ngủ đủ giấc</u> và giữ thói quen <span style="color:#2F7D6C">đọc sách 30 trang mỗi tối</span>.',
+        },
+      ],
+    },
+    {
+      title: 'Buổi đi dạo chiều mát',
+      emojis: ['🚶', '🌤️', '🎵'],
+      blocks: [
+        {
+          id: 'db_2',
+          kind: 'text',
+          html: 'Cuối buổi chiều ra ngoài đi bộ nghe nhạc khoảng 40 phút. Không khí trong lành giúp đầu óc <span style="color:#3E82B5">tỉnh táo hẳn lên</span> sau cả ngày nhìn màn hình.<br/><br/>Nhớ duy trì thói quen này ít nhất <mark data-hl="mint" style="background-color:#C7EFE0;color:#1C1B18">3 lần mỗi tuần</mark>.',
+        },
+      ],
+    },
+    {
+      title: 'Bữa tối ấm áp ở nhà',
+      emojis: ['🍳', '❤️', '🏠'],
+      blocks: [
+        {
+          id: 'db_3',
+          kind: 'text',
+          html: 'Tự nấu món canh chua đơn giản mà ngon bất ngờ. Cảm giác <span style="color:#C85D4B">bình yên</span> khi gác lại điện thoại và ăn tối trọn vẹn.<br/><br/>Ghi nhớ nhỏ: <u>bớt kỳ vọng hoàn hảo</u>, chỉ cần mỗi ngày tốt hơn một chút.',
+        },
+      ],
+    },
+  ];
+  const diaryEntries: DiaryEntry[] = diaryDatesUnique.map((dk, idx) => ({
+    id: dk,
+    dateKey: dk,
+    monthKey: dk.slice(0, 7),
+    ...sampleDiaryTemplates[idx % sampleDiaryTemplates.length],
+    createdAt: stamp,
+    updatedAt: stamp,
+    deletedAt: null,
+  }));
+
   await targetDb.transaction(
     'rw',
     [
@@ -591,6 +650,8 @@ export async function seedDemoData(targetDb: BuJoDatabase = db, refDate = new Da
       targetDb.goals,
       targetDb.keyResults,
       targetDb.reviews,
+      targetDb.diaryEntries,
+      targetDb.mediaBlobs,
       targetDb.settings,
       targetDb.syncState,
     ],
@@ -601,6 +662,8 @@ export async function seedDemoData(targetDb: BuJoDatabase = db, refDate = new Da
       await targetDb.goals.clear();
       await targetDb.keyResults.clear();
       await targetDb.reviews.clear();
+      await targetDb.diaryEntries.clear();
+      await targetDb.mediaBlobs.clear();
 
       await targetDb.habits.bulkPut(habits);
       await targetDb.habitLogs.bulkPut(logs);
@@ -608,6 +671,7 @@ export async function seedDemoData(targetDb: BuJoDatabase = db, refDate = new Da
       await targetDb.goals.bulkPut(goals);
       await targetDb.keyResults.bulkPut(keyResults);
       await targetDb.reviews.put(weekReview);
+      await targetDb.diaryEntries.bulkPut(diaryEntries);
 
       await targetDb.settings.put({
         id: 'app',
@@ -634,6 +698,8 @@ export async function clearAllDataForFreshStart(targetDb: BuJoDatabase = db): Pr
       targetDb.goals,
       targetDb.keyResults,
       targetDb.reviews,
+      targetDb.diaryEntries,
+      targetDb.mediaBlobs,
       targetDb.settings,
     ],
     async () => {
@@ -643,6 +709,8 @@ export async function clearAllDataForFreshStart(targetDb: BuJoDatabase = db): Pr
       await targetDb.goals.clear();
       await targetDb.keyResults.clear();
       await targetDb.reviews.clear();
+      await targetDb.diaryEntries.clear();
+      await targetDb.mediaBlobs.clear();
       await targetDb.settings.put({
         id: 'app',
         isDemo: false,

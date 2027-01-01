@@ -6,6 +6,7 @@ export interface GitHubSyncConfig {
   branch: string;
   token: string;
   autoSync: boolean;
+  syncMedia?: boolean;
 }
 
 export interface RemoteCommitSummary {
@@ -24,11 +25,13 @@ export interface SyncProvider {
   testConnection(): Promise<{ ok: boolean; repoFullName?: string; isPrivate?: boolean; error?: string }>;
   getRemoteTree(): Promise<RemoteTreeState>;
   readBlobText(blobSha: string): Promise<string>;
+  readBlobBase64?(blobSha: string): Promise<string>;
   commitFiles(
     parentCommitSha: string | null,
     baseTreeSha: string | null,
     files: Record<string, string>,
-    message: string
+    message: string,
+    binaryFiles?: Record<string, string>
   ): Promise<{ commitSha: string; fileShas: Record<string, string> }>;
   getRecentCommits(limit?: number): Promise<RemoteCommitSummary[]>;
 }
@@ -158,14 +161,24 @@ export class GitHubSyncProvider implements SyncProvider {
     return blob.content;
   }
 
+  async readBlobBase64(blobSha: string): Promise<string> {
+    const base = `/repos/${encodeURIComponent(this.cfg.owner)}/${encodeURIComponent(this.cfg.repo)}`;
+    const blob = await this.request<{ content: string; encoding: string }>(
+      `${base}/git/blobs/${blobSha}`
+    );
+    return blob.content.replace(/\s+/g, '');
+  }
+
   async commitFiles(
     parentCommitSha: string | null,
     baseTreeSha: string | null,
     files: Record<string, string>,
-    message: string
+    message: string,
+    binaryFiles?: Record<string, string>
   ): Promise<{ commitSha: string; fileShas: Record<string, string> }> {
     const base = `/repos/${encodeURIComponent(this.cfg.owner)}/${encodeURIComponent(this.cfg.repo)}`;
     const paths = Object.keys(files);
+    const binaryPaths = Object.keys(binaryFiles ?? {});
 
     // If repository is completely empty, bootstrap initial commit via Contents API first
     let currentParent = parentCommitSha;
@@ -174,26 +187,28 @@ export class GitHubSyncProvider implements SyncProvider {
 
     if (!currentParent) {
       const bootstrapPath = files['manifest.json'] ? 'manifest.json' : paths[0];
-      const initRes = await this.request<{
-        commit: { sha: string; tree: { sha: string } };
-        content: { sha: string };
-      }>(`${base}/contents/${bootstrapPath}`, {
-        method: 'PUT',
-        body: JSON.stringify({
-          message: 'chore: initialize BuJoHabit data repo',
-          content: utf8ToBase64(files[bootstrapPath]),
-          branch: this.cfg.branch,
-        }),
-      });
-      currentParent = initRes.commit.sha;
-      currentBaseTree = initRes.commit.tree.sha;
-      fileShas[bootstrapPath] = initRes.content.sha;
-      if (paths.length === 1) {
-        return { commitSha: currentParent, fileShas };
+      if (bootstrapPath) {
+        const initRes = await this.request<{
+          commit: { sha: string; tree: { sha: string } };
+          content: { sha: string };
+        }>(`${base}/contents/${bootstrapPath}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            message: 'chore: initialize BuJoHabit data repo',
+            content: utf8ToBase64(files[bootstrapPath]),
+            branch: this.cfg.branch,
+          }),
+        });
+        currentParent = initRes.commit.sha;
+        currentBaseTree = initRes.commit.tree.sha;
+        fileShas[bootstrapPath] = initRes.content.sha;
+        if (paths.length === 1 && binaryPaths.length === 0) {
+          return { commitSha: currentParent, fileShas };
+        }
       }
     }
 
-    // Create blobs for every changed shard file
+    // Create blobs for every changed text shard file
     const treeEntries: { path: string; mode: string; type: string; sha: string }[] = [];
     for (const filePath of paths) {
       const blobRes = await this.request<{ sha: string }>(`${base}/git/blobs`, {
@@ -210,6 +225,26 @@ export class GitHubSyncProvider implements SyncProvider {
         type: 'blob',
         sha: blobRes.sha,
       });
+    }
+
+    // Create blobs for binary media files (already base64 encoded)
+    if (binaryFiles) {
+      for (const filePath of binaryPaths) {
+        const blobRes = await this.request<{ sha: string }>(`${base}/git/blobs`, {
+          method: 'POST',
+          body: JSON.stringify({
+            content: binaryFiles[filePath],
+            encoding: 'base64',
+          }),
+        });
+        fileShas[filePath] = blobRes.sha;
+        treeEntries.push({
+          path: filePath,
+          mode: '100644',
+          type: 'blob',
+          sha: blobRes.sha,
+        });
+      }
     }
 
     // Build new Git Tree & single Atomic Commit

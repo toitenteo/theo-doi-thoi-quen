@@ -1,14 +1,18 @@
 import { subscribeLocalChanges } from '../db/actions';
 import {
   db,
+  diaryShardPath,
   entryShardPath,
   habitLogShardPath,
+  mediaBlobPath,
   reviewShardPath,
+  type DiaryEntry,
   type GoalObjective,
   type Habit,
   type HabitLog,
   type JournalEntry,
   type KeyResult,
+  type MediaBlobRecord,
   type PeriodicReview,
 } from '../db/schema';
 import { SYNC_CONFIG_STORAGE_KEY } from '../utils/constants';
@@ -21,6 +25,7 @@ import {
 } from './githubProvider';
 import {
   mergeRecordsLWW,
+  type DiaryShardPayload,
   type EntriesShardPayload,
   type GoalsShardPayload,
   type HabitsShardPayload,
@@ -59,6 +64,7 @@ export function loadGitHubConfig(): GitHubSyncConfig | null {
       branch: parsed.branch || 'main',
       token: parsed.token,
       autoSync: parsed.autoSync !== false,
+      syncMedia: parsed.syncMedia !== false,
     };
   } catch {
     return null;
@@ -75,13 +81,14 @@ export function saveGitHubConfig(cfg: GitHubSyncConfig | null): void {
 }
 
 async function buildAllLocalShards(): Promise<Record<string, string>> {
-  const [habits, logs, entries, goals, keyResults, reviews] = await Promise.all([
+  const [habits, logs, entries, goals, keyResults, reviews, diaryEntries] = await Promise.all([
     db.habits.toArray(),
     db.habitLogs.toArray(),
     db.entries.toArray(),
     db.goals.toArray(),
     db.keyResults.toArray(),
     db.reviews.toArray(),
+    db.diaryEntries.toArray(),
   ]);
 
   const shards: Record<string, string> = {};
@@ -143,6 +150,23 @@ async function buildAllLocalShards(): Promise<Record<string, string>> {
     shards[path] = JSON.stringify(payload, null, 2);
   }
 
+  // Group diary entries by month shard
+  const diaryByShard = new Map<string, DiaryEntry[]>();
+  for (const d of diaryEntries) {
+    const path = diaryShardPath(d.dateKey);
+    const list = diaryByShard.get(path) ?? [];
+    list.push(d);
+    diaryByShard.set(path, list);
+  }
+  for (const [path, list] of diaryByShard.entries()) {
+    const payload: DiaryShardPayload = {
+      schemaVersion: 2,
+      monthKey: path.replace('diary/', '').replace('.json', ''),
+      entries: list,
+    };
+    shards[path] = JSON.stringify(payload, null, 2);
+  }
+
   return shards;
 }
 
@@ -159,6 +183,7 @@ class SyncManager {
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
   private isRunning = false;
   private activeSyncPromise: Promise<boolean> | null = null;
+  private inFlightMedia = new Map<string, Promise<MediaBlobRecord | null>>();
   private localChangeSeq = 0;
   private initialized = false;
 
@@ -340,17 +365,34 @@ class SyncManager {
           }
         }
 
+        const cfg = loadGitHubConfig();
+        const syncMediaEnabled = cfg ? cfg.syncMedia !== false : true;
+        const binaryFilesToPush: Record<string, string> = {};
+        const localMediaPaths: string[] = [];
+
+        if (syncMediaEnabled) {
+          const allMedia = await db.mediaBlobs.toArray();
+          for (const m of allMedia) {
+            if (m.deletedAt) continue;
+            const mPath = mediaBlobPath(m);
+            localMediaPaths.push(mPath);
+            if (!remoteTree.files[mPath] || dirtySet.has(mPath) || mode === 'force-push') {
+              binaryFilesToPush[mPath] = m.dataBase64;
+            }
+          }
+        }
+
         let finalCommitSha = remoteTree.commitSha;
-        const pushKeys = Object.keys(filesToPush);
+        const pushKeys = [...Object.keys(filesToPush), ...Object.keys(binaryFilesToPush)];
 
         if (pushKeys.length > 0) {
           const manifest: ManifestPayload = {
             schemaVersion: 2,
             app: 'BuJoHabit',
             updatedAt: nowIso(),
-            shards: Array.from(new Set([...Object.keys(remoteTree.files), ...Object.keys(localShards)])).filter(
-              (p) => p !== 'manifest.json'
-            ),
+            shards: Array.from(
+              new Set([...Object.keys(remoteTree.files), ...Object.keys(localShards), ...localMediaPaths])
+            ).filter((p) => p !== 'manifest.json'),
           };
           filesToPush['manifest.json'] = JSON.stringify(manifest, null, 2);
 
@@ -360,7 +402,8 @@ class SyncManager {
               remoteTree.commitSha,
               remoteTree.treeSha,
               filesToPush,
-              commitMsg
+              commitMsg,
+              Object.keys(binaryFilesToPush).length > 0 ? binaryFilesToPush : undefined
             );
             finalCommitSha = committed.commitSha;
             Object.assign(nextFileShas, committed.fileShas);
@@ -416,6 +459,94 @@ class SyncManager {
       this.emit({ phase: 'error', error: message });
       return false;
     }
+  }
+
+  async ensureMediaLoaded(
+    mediaId: string,
+    providerOverride?: SyncProvider
+  ): Promise<MediaBlobRecord | null> {
+    const existing = await db.mediaBlobs.get(mediaId);
+    if (existing && !existing.deletedAt) return existing;
+
+    const pending = this.inFlightMedia.get(mediaId);
+    if (pending) return pending;
+
+    const promise = (async (): Promise<MediaBlobRecord | null> => {
+      let provider: SyncProvider;
+      if (providerOverride) {
+        provider = providerOverride;
+      } else {
+        const cfg = loadGitHubConfig();
+        if (!cfg || cfg.syncMedia === false) return null;
+        provider = new GitHubSyncProvider(cfg);
+      }
+
+      if (!provider.readBlobBase64) return null;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return null;
+
+      const findMediaEntry = (
+        fileShas: Record<string, string>
+      ): { path: string; sha: string; monthKey: string; mimeType: string } | null => {
+        for (const [path, sha] of Object.entries(fileShas)) {
+          const match = /^media\/(\d{4}-\d{2})\/([^/]+)\.(webp|jpg|jpeg)$/.exec(path);
+          if (match && match[2] === mediaId) {
+            return {
+              path,
+              sha,
+              monthKey: match[1],
+              mimeType: match[3] === 'webp' ? 'image/webp' : 'image/jpeg',
+            };
+          }
+        }
+        return null;
+      };
+
+      try {
+        const syncState = await db.syncState.get('github');
+        let found = findMediaEntry(syncState?.fileShas ?? {});
+        if (!found) {
+          const remoteTree = await provider.getRemoteTree();
+          const prev = await db.syncState.get('github');
+          await db.syncState.put({
+            id: 'github',
+            lastSyncedAt: prev?.lastSyncedAt ?? null,
+            lastCommitSha: remoteTree.commitSha ?? prev?.lastCommitSha ?? null,
+            fileShas: { ...(prev?.fileShas ?? {}), ...remoteTree.files },
+            dirtyFiles: prev?.dirtyFiles ?? [],
+            lastError: prev?.lastError ?? null,
+          });
+          found = findMediaEntry(remoteTree.files);
+        }
+        if (!found) return null;
+
+        const base64 = await provider.readBlobBase64(found.sha);
+        if (!base64) return null;
+        const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
+        const byteSize = Math.max(0, Math.floor((base64.length * 3) / 4) - padding);
+        const stamp = nowIso();
+        const record: MediaBlobRecord = {
+          id: mediaId,
+          monthKey: found.monthKey,
+          mimeType: found.mimeType,
+          dataBase64: base64,
+          byteSize,
+          width: 0,
+          height: 0,
+          createdAt: stamp,
+          updatedAt: stamp,
+          deletedAt: null,
+        };
+        await db.mediaBlobs.put(record);
+        return record;
+      } catch {
+        return null;
+      }
+    })().finally(() => {
+      this.inFlightMedia.delete(mediaId);
+    });
+
+    this.inFlightMedia.set(mediaId, promise);
+    return promise;
   }
 
   private async mergeRemoteShardIntoDb(
@@ -493,6 +624,21 @@ class SyncManager {
       if (res.changedRemotely) {
         filesToPush[path] = JSON.stringify(
           { schemaVersion: 2, yearKey, reviews: res.merged },
+          null,
+          2
+        );
+      }
+      return;
+    }
+
+    if (path.startsWith('diary/') && Array.isArray(parsed.entries)) {
+      const monthKey = path.replace('diary/', '').replace('.json', '');
+      const localDiary = await db.diaryEntries.where('monthKey').equals(monthKey).toArray();
+      const res = mergeRecordsLWW(localDiary, parsed.entries as DiaryEntry[]);
+      if (res.changedLocally) await db.diaryEntries.bulkPut(res.merged);
+      if (res.changedRemotely) {
+        filesToPush[path] = JSON.stringify(
+          { schemaVersion: 2, monthKey, entries: res.merged },
           null,
           2
         );
