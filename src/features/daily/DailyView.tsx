@@ -50,7 +50,7 @@ import {
   todayKey,
   toMonthKey,
 } from '../../utils/date';
-import { getDiaryPreviewTitle } from '../../utils/diaryUtils';
+import { getDiaryCalendarEmojis, getDiaryPreviewTitle } from '../../utils/diaryUtils';
 import { DailyTimeline } from './DailyTimeline';
 
 interface DailyViewProps {
@@ -387,8 +387,10 @@ export function DailyView({
           onClick={() => onOpenDiaryEditor(selectedDateKey)}
         >
           <span className="diary-shortcut-left">
-            {dayDiary && dayDiary.emojis.length > 0 ? (
-              <span className="diary-shortcut-emoji">{dayDiary.emojis.slice(0, 2).join('')}</span>
+            {dayDiary && getDiaryCalendarEmojis(dayDiary.emojis, 2).length > 0 ? (
+              <span className="diary-shortcut-emoji">
+                {getDiaryCalendarEmojis(dayDiary.emojis, 2).join('')}
+              </span>
             ) : (
               <BookHeart size={16} color="var(--accent-terracotta)" style={{ flexShrink: 0 }} />
             )}

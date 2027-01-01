@@ -350,6 +350,42 @@ export function getDiaryMediaIds(entry: Pick<DiaryEntry, 'blocks'>): string[] {
     .map((b) => b.mediaId);
 }
 
+/**
+ * Returns true if the string is a pure emoji/pictograph token (no letters or digits).
+ */
+export function isSingleEmojiToken(raw: string): boolean {
+  const s = raw.trim();
+  if (!s) return false;
+  return /\p{Extended_Pictographic}/u.test(s) && !/[\p{L}\p{N}]/u.test(s);
+}
+
+/**
+ * Splits a string of pure emojis (e.g. "😊❤️✨") into individual grapheme tokens.
+ * If the user typed a short text label (e.g. "Đầu năm bình an"), preserves it as one trimmed pill.
+ */
+export function parseEmojiTokens(raw: string): string[] {
+  const clean = raw.trim().replace(/\s+/g, ' ');
+  if (!clean) return [];
+  if (isSingleEmojiToken(clean)) {
+    const Seg = (Intl as unknown as { Segmenter?: new (loc?: string, opts?: { granularity: string }) => { segment: (s: string) => Iterable<{ segment: string }> } }).Segmenter;
+    if (Seg) {
+      const seg = new Seg(undefined, { granularity: 'grapheme' });
+      return Array.from(seg.segment(clean), (x) => x.segment.trim()).filter(Boolean);
+    }
+    return Array.from(clean).filter((ch) => ch.trim().length > 0);
+  }
+  return [clean.slice(0, 32)];
+}
+
+/**
+ * Picks compact emoji icons for tight spaces (calendar cells, 1-line daily shortcut),
+ * avoiding long text labels overflowing narrow cells.
+ */
+export function getDiaryCalendarEmojis(emojis: string[] | undefined, maxCount = 2): string[] {
+  if (!emojis || emojis.length === 0) return [];
+  return emojis.filter((em) => isSingleEmojiToken(em)).slice(0, maxCount);
+}
+
 export function isDiaryDraftEmpty(
   title: string,
   emojis: string[],

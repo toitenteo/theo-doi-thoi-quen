@@ -19,6 +19,8 @@ import {
   DIARY_HIGHLIGHT_COLORS,
   DIARY_TEXT_COLORS,
   isDiaryDraftEmpty,
+  isSingleEmojiToken,
+  parseEmojiTokens,
   sanitizeDiaryHtml,
   type DiaryHighlightId,
 } from '../../utils/diaryUtils';
@@ -760,17 +762,27 @@ export function DiaryEditorModal({
         <div className="diary-editor-body">
           {/* Emoji strip */}
           <div className="diary-emoji-bar">
-            {emojis.map((em) => (
-              <button
-                key={em}
-                type="button"
-                className="diary-emoji-chip"
-                title="Chạm để bỏ emoji"
-                onClick={() => toggleEmojiInHeader(em)}
-              >
-                {em}
-              </button>
-            ))}
+            {emojis.map((em) => {
+              const isEmoji = isSingleEmojiToken(em);
+              return (
+                <button
+                  key={em}
+                  type="button"
+                  className={`diary-emoji-chip ${isEmoji ? '' : 'is-text-chip'}`}
+                  title={isEmoji ? 'Chạm để bỏ emoji' : 'Chạm để bỏ nhãn'}
+                  onClick={() => toggleEmojiInHeader(em)}
+                >
+                  {isEmoji ? (
+                    em
+                  ) : (
+                    <>
+                      <span className="diary-emoji-chip-text">{em}</span>
+                      <X size={12} style={{ flexShrink: 0, opacity: 0.65 }} />
+                    </>
+                  )}
+                </button>
+              );
+            })}
             <button
               type="button"
               className="diary-add-emoji-btn"
@@ -949,7 +961,20 @@ export function DiaryEditorModal({
                 className="input"
                 value={customEmoji}
                 onChange={(e) => setCustomEmoji(e.target.value)}
-                placeholder="Hoặc gõ emoji từ bàn phím..."
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (!customEmoji.trim()) return;
+                    if (emojiMode === 'header') {
+                      const tokens = parseEmojiTokens(customEmoji);
+                      tokens.forEach((tok) => toggleEmojiInHeader(tok));
+                    } else {
+                      handleInsertEmojiFromPicker(customEmoji.trim());
+                    }
+                    setCustomEmoji('');
+                  }
+                }}
+                placeholder="Gõ emoji hoặc nhãn ngắn..."
                 style={{ padding: '6px 10px', fontSize: 13 }}
               />
               <button
@@ -957,7 +982,12 @@ export function DiaryEditorModal({
                 className="btn btn-sm btn-primary"
                 onClick={() => {
                   if (!customEmoji.trim()) return;
-                  handleInsertEmojiFromPicker(customEmoji.trim());
+                  if (emojiMode === 'header') {
+                    const tokens = parseEmojiTokens(customEmoji);
+                    tokens.forEach((tok) => toggleEmojiInHeader(tok));
+                  } else {
+                    handleInsertEmojiFromPicker(customEmoji.trim());
+                  }
                   setCustomEmoji('');
                 }}
               >

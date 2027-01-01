@@ -7,9 +7,12 @@ import { syncManager } from '../sync/syncManager';
 import { SYNC_CONFIG_STORAGE_KEY } from '../utils/constants';
 import {
   diaryBlocksToPlainText,
+  getDiaryCalendarEmojis,
   getDiaryExcerpt,
   getDiaryPreviewTitle,
   isDiaryDraftEmpty,
+  isSingleEmojiToken,
+  parseEmojiTokens,
   sanitizeDiaryHtml,
 } from '../utils/diaryUtils';
 import {
@@ -84,6 +87,15 @@ describe('Diary Rich-Text Sanitizer & Helpers', () => {
     expect(getDiaryExcerpt(entry, 20)).toBe('Buổi sáng ấm áp đầu…');
     expect(isDiaryDraftEmpty('', [], [{ id: 't1', kind: 'text', html: '<br/>' }])).toBe(true);
     expect(isDiaryDraftEmpty('', [], [{ id: 'i1', kind: 'image', mediaId: 'm1' }])).toBe(false);
+  });
+
+  it('distinguishes pure emojis from text tags and splits multi-emoji input cleanly', () => {
+    expect(isSingleEmojiToken('😊')).toBe(true);
+    expect(isSingleEmojiToken('👨‍👩‍👧')).toBe(true);
+    expect(isSingleEmojiToken('Đầu năm bình an')).toBe(false);
+    expect(parseEmojiTokens('😊☕✨')).toEqual(['😊', '☕', '✨']);
+    expect(parseEmojiTokens('  Đầu năm   bình an  ')).toEqual(['Đầu năm bình an']);
+    expect(getDiaryCalendarEmojis(['😊', 'Đầu năm bình an', '☕', '✨'], 2)).toEqual(['😊', '☕']);
   });
 });
 

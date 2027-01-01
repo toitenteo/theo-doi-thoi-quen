@@ -13,9 +13,11 @@ import {
   toMonthKey,
 } from '../../utils/date';
 import {
+  getDiaryCalendarEmojis,
   getDiaryExcerpt,
   getDiaryMediaIds,
   getDiaryPreviewTitle,
+  isSingleEmojiToken,
   sanitizeDiaryHtml,
 } from '../../utils/diaryUtils';
 import { DiaryImage } from './DiaryImage';
@@ -128,7 +130,7 @@ export function DiaryView({
             const isToday = key === today;
             const isSunday = idx % 7 === 6;
             const previewTitle = entry ? getDiaryPreviewTitle(entry) : '';
-            const shownEmojis = entry?.emojis?.slice(0, 2) ?? [];
+            const shownEmojis = getDiaryCalendarEmojis(entry?.emojis, 2);
             const hasImages = entry ? getDiaryMediaIds(entry).length > 0 : false;
 
             return (
@@ -174,7 +176,17 @@ export function DiaryView({
             <div style={{ minWidth: 0 }}>
               <div className="diary-preview-fulldate">{formatDateViLong(selectedDateKey)}</div>
               {selectedEntry && selectedEntry.emojis.length > 0 && (
-                <div className="diary-preview-emojis">{selectedEntry.emojis.join(' ')}</div>
+                <div className="diary-preview-emojis">
+                  {selectedEntry.emojis.map((em) =>
+                    isSingleEmojiToken(em) ? (
+                      <span key={em}>{em}</span>
+                    ) : (
+                      <span key={em} className="diary-preview-tag-pill">
+                        {em}
+                      </span>
+                    )
+                  )}
+                </div>
               )}
             </div>
           </div>
